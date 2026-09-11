@@ -1,7 +1,7 @@
 import { TwoSegmentLRUCache } from "../cache/lru-two-segment.js";
 import type { DiskScheduler } from "../disk/scheduler.js";
 import type { DiskIORequest, SystemConfig } from "../types/index.js";
-import { formatUs } from "../types/index.js";
+import { formatUs } from "../utils/format-us.js";
 import { Process } from "./process.js";
 
 export class Simulator {

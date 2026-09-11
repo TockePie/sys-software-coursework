@@ -1,10 +1,10 @@
 import {
   type DiskIORequest,
   type DiskMoveDecision,
-  formatUs,
   type HeadDirection,
   type SystemConfig,
 } from "../types/index.js";
+import { formatUs } from "../utils/format-us.js";
 
 export interface DiskScheduler {
   readonly name: string;
