@@ -5,9 +5,7 @@ import { formatUs } from '../utils/format-us.js'
 import { Process } from './process.js'
 
 export class Simulator {
-  private config: SystemConfig
   private cache: TwoSegmentLRUCache
-  private diskScheduler: DiskScheduler
 
   private currentTime = 0
   private runQ: Process[] = []
@@ -20,24 +18,21 @@ export class Simulator {
   private pendingWriteBackTarget: { sector: number; processId: string } | null =
     null
 
-  constructor(config: SystemConfig, diskScheduler: DiskScheduler) {
-    this.config = config
-    this.diskScheduler = diskScheduler
+  constructor(
+    private config: SystemConfig,
+    private diskScheduler: DiskScheduler
+  ) {
     this.cache = new TwoSegmentLRUCache(config.buffers_num, config.list2_n)
   }
 
-  public addProcess(p: Process): void {
+  public addProcess(p: Process) {
     this.allProcesses.push(p)
     this.runQ.push(p)
   }
 
   public run(): void {
     this.printHeader()
-
-    if (this.runQ.length > 0) {
-      this.currentProcess = this.runQ.shift()!
-      this.currentProcess.remainingQuantum = this.config.quantum_time
-    }
+    this.switchToNextProcess()
 
     while (
       this.hasUnfinishedProcesses() ||
@@ -51,8 +46,10 @@ export class Simulator {
         continue
       }
 
-      if (!this.currentProcess && this.runQ.length === 0) {
-        if (this.diskBusyUntil !== -1) {
+      if (!this.currentProcess) {
+        if (!this.runQ.length) {
+          if (this.diskBusyUntil === -1) break
+
           console.log(`SCHEDULER: RunQ is empty\n`)
           console.log(
             `SCHEDULER: ${formatUs(this.currentTime)} (NEXT ITERATION)`
@@ -63,16 +60,11 @@ export class Simulator {
           )
           this.currentTime = this.diskBusyUntil
           continue
-        } else {
-          break
         }
-      }
 
-      if (!this.currentProcess) {
-        this.currentProcess = this.runQ.shift()!
-        this.currentProcess.remainingQuantum = this.config.quantum_time
+        this.switchToNextProcess()
         console.log(
-          `SCHEDULER: Switch context to process \`${this.currentProcess.id}\`\n`
+          `SCHEDULER: Switch context to process \`${this.currentProcess!.id}\`\n`
         )
         continue
       }
@@ -83,64 +75,74 @@ export class Simulator {
     this.printShutdown()
   }
 
-  private stepProcess(proc: Process): void {
-    const op = proc.currentOp
-
-    if (proc.subStep === 'PRE_WRITE') {
-      console.log(`SCHEDULER: User mode for process \`${proc.id}\``)
-      if (proc.remainingActionTime === 0) {
-        proc.remainingActionTime = this.config.before_writing_time
-      }
-      this.executeUserMode(proc, () => {
-        proc.subStep = 'SYSCALL'
-      })
-      return
-    }
-
-    if (proc.subStep === 'SYSCALL') {
-      if (!op) return
-
-      if (!proc.syscallCostPaid) {
-        console.log(`SCHEDULER: User mode for process \`${proc.id}\``)
-        console.log(
-          `SCHEDULER: Process \`${proc.id}\` invoked ${op.type === 'r' ? 'read()' : 'write()'} for sector ${op.sector}`
-        )
-        console.log(
-          `SCHEDULER: Kernel mode (syscall) for process \`${proc.id}\``
-        )
-        proc.remainingActionTime =
-          op.type === 'r'
-            ? this.config.syscall_read_time
-            : this.config.syscall_write_time
-      } else {
-        console.log(
-          `SCHEDULER: Kernel mode (syscall) for process \`${proc.id}\``
-        )
-        proc.remainingActionTime = 0
-      }
-
-      this.executeSyscall(proc, () => {
-        this.handleSyscallLookup(proc, op)
-      })
-      return
-    }
-
-    if (proc.subStep === 'POST_READ') {
-      console.log(`SCHEDULER: User mode for process \`${proc.id}\``)
-      if (proc.remainingActionTime === 0) {
-        proc.remainingActionTime = this.config.after_reading_time
-      }
-      this.executeUserMode(proc, () => {
-        console.log(`SCHEDULER: Process \`${proc.id}\` exited\n`)
-        proc.subStep = 'DONE'
-        proc.state = 'EXITED'
-        this.currentProcess = null
-      })
-      return
+  private switchToNextProcess() {
+    const nextProc = this.runQ.shift()
+    if (nextProc) {
+      this.currentProcess = nextProc
+      this.currentProcess.remainingQuantum = this.config.quantum_time
     }
   }
 
-  private executeSyscall(proc: Process, onComplete: () => void): void {
+  private stepProcess(proc: Process) {
+    const op = proc.currentOp
+
+    switch (proc.subStep) {
+      case 'PRE_WRITE': {
+        console.log(`SCHEDULER: User mode for process \`${proc.id}\``)
+        if (proc.remainingActionTime === 0) {
+          proc.remainingActionTime = this.config.before_writing_time
+        }
+        this.executeUserMode(proc, () => {
+          proc.subStep = 'SYSCALL'
+        })
+        break
+      }
+
+      case 'SYSCALL': {
+        if (!op) return
+
+        if (!proc.syscallCostPaid) {
+          console.log(`SCHEDULER: User mode for process \`${proc.id}\``)
+          console.log(
+            `SCHEDULER: Process \`${proc.id}\` invoked ${op.type === 'r' ? 'read()' : 'write()'} for sector ${op.sector}`
+          )
+          console.log(
+            `SCHEDULER: Kernel mode (syscall) for process \`${proc.id}\``
+          )
+          proc.remainingActionTime =
+            op.type === 'r'
+              ? this.config.syscall_read_time
+              : this.config.syscall_write_time
+        } else {
+          console.log(
+            `SCHEDULER: Kernel mode (syscall) for process \`${proc.id}\``
+          )
+          proc.remainingActionTime = 0
+        }
+
+        this.executeSyscall(proc, () => {
+          this.handleSyscallLookup(proc, op)
+        })
+        break
+      }
+
+      case 'POST_READ': {
+        console.log(`SCHEDULER: User mode for process \`${proc.id}\``)
+        if (proc.remainingActionTime === 0) {
+          proc.remainingActionTime = this.config.after_reading_time
+        }
+        this.executeUserMode(proc, () => {
+          console.log(`SCHEDULER: Process \`${proc.id}\` exited\n`)
+          proc.subStep = 'DONE'
+          proc.state = 'EXITED'
+          this.currentProcess = null
+        })
+        break
+      }
+    }
+  }
+
+  private executeSyscall(proc: Process, onComplete: () => void) {
     const needed = proc.remainingActionTime
 
     if (
@@ -302,7 +304,6 @@ export class Simulator {
     if (!decision) return
 
     this.activeDiskRequest = decision.request
-
     const opDuration = (this.diskScheduler as any).calculateTotalOperationTime(
       decision.seekTime
     )
@@ -313,7 +314,7 @@ export class Simulator {
     )
   }
 
-  private handleDiskInterrupt(): void {
+  private handleDiskInterrupt() {
     console.log(`SCHEDULER: Disk interrupt handler was invoked`)
     console.log(`DRIVER: Interrupt from disk`)
 
@@ -326,7 +327,6 @@ export class Simulator {
 
     const finishHandlerTime = this.currentTime + this.config.disk_intr_time
 
-    // ПЕРЕМІЩЕНО СЮДИ: Драйвер спочатку розраховує наступний рух, виводить Best decision і стан черги
     if (this.diskScheduler.hasWork()) {
       this.dispatchNextDiskIO(finishHandlerTime)
     } else {
@@ -335,7 +335,6 @@ export class Simulator {
       this.diskBusyUntil = -1
     }
 
-    // ТІЛЬКИ ПІСЛЯ драйвера - ядро будить процеси та кладе дані в кеш
     if (req.type === 'WRITE' && this.pendingWriteBackTarget) {
       const target = this.pendingWriteBackTarget
       this.pendingWriteBackTarget = null
@@ -368,11 +367,11 @@ export class Simulator {
     )
   }
 
-  private hasUnfinishedProcesses(): boolean {
+  private hasUnfinishedProcesses() {
     return this.allProcesses.some((p) => !p.isCompleted())
   }
 
-  private printHeader(): void {
+  private printHeader() {
     const schedName =
       this.diskScheduler.name === 'LOOK'
         ? `LOOK (track_read_max ${this.config.track_read_max ?? 1})`
@@ -411,11 +410,11 @@ export class Simulator {
     console.log(`    sector_access_time  ${this.config.sector_access_time}\n`)
   }
 
-  private formatNumber(n: number): string {
+  private formatNumber(n: number) {
     return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, "'")
   }
 
-  private printShutdown(): void {
+  private printShutdown() {
     console.log(`SCHEDULER: RunQ is empty`)
     console.log(`SCHEDULER: All processes completed`)
     console.log(`SCHEDULER: Flushing buffer cache`)

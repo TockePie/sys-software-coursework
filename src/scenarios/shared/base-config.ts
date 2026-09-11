@@ -1,4 +1,4 @@
-import type { SystemConfig } from "../../types/index.js";
+import type { SystemConfig } from '../../types/index.js'
 
 export const baseConfig: SystemConfig = {
   syscall_read_time: 150,
@@ -14,5 +14,5 @@ export const baseConfig: SystemConfig = {
   track_seek_time: 500,
   rewind_seek_time: 10,
   rotation_delay_time: 4000,
-  sector_access_time: 16,
-};
+  sector_access_time: 16
+}

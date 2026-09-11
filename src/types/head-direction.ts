@@ -1,4 +1,4 @@
 /**
  * Напрямок руху магнітної голівки диска
  */
-export type HeadDirection = "OUT" | "IN";
+export type HeadDirection = 'OUT' | 'IN'

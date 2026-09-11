@@ -3,18 +3,18 @@ import {
   runScenario4,
   runScenario7,
   runScenario8,
-  runScenarioFlook,
-} from "./scenarios/index.js";
+  runScenarioFlook
+} from './scenarios/index.js'
 
-const scenarioArg = process.argv[2]?.toLowerCase();
+const scenarioArg = process.argv[2]?.toLowerCase()
 
 const scenarios: Record<string, () => void> = {
-  "1": runScenario1,
-  "4": runScenario4,
-  "7": runScenario7,
-  "8": runScenario8,
-  flook: runScenarioFlook,
-};
+  '1': runScenario1,
+  '4': runScenario4,
+  '7': runScenario7,
+  '8': runScenario8,
+  flook: runScenarioFlook
+}
 
 if (!scenarioArg || !scenarios[scenarioArg]) {
   console.log(`
@@ -30,9 +30,9 @@ if (!scenarioArg || !scenarios[scenarioArg]) {
 
 Приклад:
   npx tsx src/index.ts 4
-`);
+`)
 
-  process.exit(1);
+  process.exit(1)
 }
 
-scenarios[scenarioArg]();
+scenarios[scenarioArg]()

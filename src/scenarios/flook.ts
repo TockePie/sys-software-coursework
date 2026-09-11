@@ -1,27 +1,27 @@
-import { FlookScheduler } from "../disk/flook.js";
-import { Process } from "../kernel/process.js";
-import { Simulator } from "../kernel/simulator.js";
-import { baseConfig } from "./shared/base-config.js";
+import { FlookScheduler } from '../disk/flook.js'
+import { Process } from '../kernel/process.js'
+import { Simulator } from '../kernel/simulator.js'
+import { baseConfig } from './shared/base-config.js'
 
 /**
  * Сценарій FLOOK (Варіант 4): робота активної та відкладеної черг
  */
 export function runScenarioFlook(): void {
-  const scheduler = new FlookScheduler(baseConfig);
-  const sim = new Simulator(baseConfig, scheduler);
+  const scheduler = new FlookScheduler(baseConfig)
+  const sim = new Simulator(baseConfig, scheduler)
 
   sim.addProcess(
-    new Process("yyy", [
-      { type: "r", sector: 1000 },
-      { type: "r", sector: 100 },
-    ]),
-  );
+    new Process('yyy', [
+      { type: 'r', sector: 1000 },
+      { type: 'r', sector: 100 }
+    ])
+  )
   sim.addProcess(
-    new Process("qqq", [
-      { type: "w", sector: 150 },
-      { type: "r", sector: 700 },
-    ]),
-  );
-  sim.addProcess(new Process("eee", [{ type: "r", sector: 3000 }]));
-  sim.run();
+    new Process('qqq', [
+      { type: 'w', sector: 150 },
+      { type: 'r', sector: 700 }
+    ])
+  )
+  sim.addProcess(new Process('eee', [{ type: 'r', sector: 3000 }]))
+  sim.run()
 }

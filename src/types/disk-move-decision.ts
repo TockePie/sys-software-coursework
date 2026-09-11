@@ -1,10 +1,10 @@
-import type { DiskIORequest } from "./disk-io-request.js";
+import type { DiskIORequest } from './disk-io-request.js'
 
 /**
  * Рішення планувальника щодо наступного переміщення
  */
 export interface DiskMoveDecision {
-  request: DiskIORequest;
-  seekTime: number;
-  description: string;
+  request: DiskIORequest
+  seekTime: number
+  description: string
 }
