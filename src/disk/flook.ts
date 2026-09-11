@@ -1,98 +1,79 @@
 import type {
   DiskIORequest,
   DiskMoveDecision,
-  HeadDirection,
-} from "../types/index.js";
-import { BaseDiskScheduler } from "./scheduler.js";
+  HeadDirection
+} from '../types/index.js'
+import { formatBuffers } from '../utils/format-buffers.js'
+import { BaseDiskScheduler } from './scheduler.js'
 
 export class FlookScheduler extends BaseDiskScheduler {
-  public readonly name = "FLOOK";
-  public queue1: DiskIORequest[] = [];
-  public queue2: DiskIORequest[] = [];
-  public direction: HeadDirection = "OUT";
+  public readonly name = 'FLOOK'
+  public queue1: DiskIORequest[] = []
+  public queue2: DiskIORequest[] = []
+  public direction: HeadDirection = 'OUT'
 
-  public schedule(req: DiskIORequest): void {
-    if (!this.activeBuffer && this.queue1.length === 0) {
-      this.queue1.push(req);
-      this.queue1.sort((a, b) => a.sector - b.sector);
-    } else {
-      this.queue2.push(req);
-      this.queue2.sort((a, b) => a.sector - b.sector);
-    }
+  public schedule(req: DiskIORequest) {
+    const targetQueue =
+      !this.activeBuffer && !this.queue1.length ? this.queue1 : this.queue2
+    targetQueue.push(req)
+    targetQueue.sort((a, b) => a.sector - b.sector)
   }
 
   public next(currentTrack: number): DiskMoveDecision | null {
-    if (this.queue1.length === 0 && this.queue2.length > 0) {
-      this.queue1 = this.queue2;
-      this.queue2 = [];
-    }
-
-    if (this.queue1.length === 0) {
-      return null;
+    if (!this.queue1.length) {
+      if (!this.queue2.length) return null
+      this.queue1 = this.queue2
+      this.queue2 = []
     }
 
     let eligible = this.queue1.filter((r) =>
-      this.direction === "OUT"
+      this.direction === 'OUT'
         ? r.track >= currentTrack
-        : r.track <= currentTrack,
-    );
+        : r.track <= currentTrack
+    )
 
-    let nextReq: DiskIORequest;
-    let description: string;
-
-    if (eligible.length > 0) {
-      nextReq =
-        this.direction === "OUT" ? eligible[0] : eligible[eligible.length - 1];
-      description = `(next buffer for ${this.direction} direction)`;
-    } else {
-      this.direction = this.direction === "OUT" ? "IN" : "OUT";
-      eligible = this.queue1;
-      nextReq =
-        this.direction === "OUT" ? eligible[0] : eligible[eligible.length - 1];
-      description = `(next buffer for ${this.direction} direction)`;
+    if (!eligible.length) {
+      this.direction = this.direction === 'OUT' ? 'IN' : 'OUT'
+      eligible = this.queue1
     }
 
-    const idx = this.queue1.indexOf(nextReq);
-    this.queue1.splice(idx, 1);
-    this.activeBuffer = nextReq;
+    const nextReq = (
+      this.direction === 'OUT' ? eligible[0] : eligible[eligible.length - 1]
+    )!
+    const description = `(next buffer for ${this.direction} direction)`
 
-    const move = this.evaluateMove(currentTrack, nextReq.track);
-    this.logMoveDecision(currentTrack, nextReq, description, move);
+    this.queue1.splice(this.queue1.indexOf(nextReq), 1)
+    this.activeBuffer = nextReq
 
-    // ВИВЕДЕННЯ СТАНУ ПІСЛЯ РІШЕННЯ
-    this.printState();
+    const move = this.evaluateMove(currentTrack, nextReq.track)
+    this.logMoveDecision(currentTrack, nextReq, description, move)
+    this.printState()
 
     return {
       request: nextReq,
       seekTime: move.bestTime,
-      description,
-    };
+      description
+    }
   }
 
-  public complete(_req: DiskIORequest): void {
-    this.activeBuffer = null;
+  public complete(_req: DiskIORequest) {
+    this.activeBuffer = null
   }
 
-  public hasWork(): boolean {
-    return (
-      this.queue1.length > 0 ||
-      this.queue2.length > 0 ||
-      this.activeBuffer !== null
-    );
+  public hasWork() {
+    return Boolean(
+      this.queue1.length || this.queue2.length || this.activeBuffer
+    )
   }
 
-  public printState(): void {
-    const fmt = (list: DiskIORequest[]) =>
-      list.map((b) => `(${b.track}:${b.sector})`).join(", ") +
-      (list.length ? ", " : "");
-
-    console.log(`DRIVER: Device strategy FLOOK:`);
+  public printState() {
+    console.log(`DRIVER: Device strategy FLOOK:`)
     if (this.activeBuffer) {
       console.log(
-        `    Active buffer (${this.activeBuffer.track}:${this.activeBuffer.sector})`,
-      );
+        `    Active buffer (${this.activeBuffer.track}:${this.activeBuffer.sector})`
+      )
     }
-    console.log(`    Schedule queue 1 [${fmt(this.queue1)}]`);
-    console.log(`    Schedule queue 2 [${fmt(this.queue2)}]`);
+    console.log(`    Schedule queue 1 [${formatBuffers(this.queue1)}]`)
+    console.log(`    Schedule queue 2 [${formatBuffers(this.queue2)}]`)
   }
 }
