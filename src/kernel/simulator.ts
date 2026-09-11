@@ -46,16 +46,14 @@ export class Simulator {
     ) {
       console.log(`SCHEDULER: ${formatUs(this.currentTime)} (NEXT ITERATION)`);
 
-      // 1. Апаратне переривання від диска
       if (this.diskBusyUntil !== -1 && this.diskBusyUntil <= this.currentTime) {
         this.handleDiskInterrupt();
         continue;
       }
 
-      // 2. Якщо черга порожня
       if (!this.currentProcess && this.runQ.length === 0) {
-        console.log(`SCHEDULER: RunQ is empty\n`);
         if (this.diskBusyUntil !== -1) {
+          console.log(`SCHEDULER: RunQ is empty\n`);
           console.log(
             `SCHEDULER: ${formatUs(this.currentTime)} (NEXT ITERATION)`,
           );
@@ -70,7 +68,6 @@ export class Simulator {
         }
       }
 
-      // 3. Планування CPU (перемикання контексту)
       if (!this.currentProcess) {
         this.currentProcess = this.runQ.shift()!;
         this.currentProcess.remainingQuantum = this.config.quantum_time;
@@ -80,7 +77,6 @@ export class Simulator {
         continue;
       }
 
-      // 4. Крок виконання дії процесу
       this.stepProcess(this.currentProcess);
     }
 
@@ -173,7 +169,6 @@ export class Simulator {
   private executeUserMode(proc: Process, onComplete: () => void): void {
     const timeSlice = Math.min(proc.remainingActionTime, proc.remainingQuantum);
 
-    // Якщо час диска закінчується раніше, ніж дія процесу — витискаємо процес!
     if (
       this.diskBusyUntil !== -1 &&
       this.diskBusyUntil < this.currentTime + timeSlice
@@ -239,7 +234,7 @@ export class Simulator {
       console.log(`SCHEDULER: But this buffer is scheduled for I/O (READ)`);
       this.activeDiskRequest.waitingProcesses.push(proc.id);
       proc.state = "BLOCKED_IO";
-      console.log(`SCHEDULER: Block process \`${proc.id}\``);
+      console.log(`SCHEDULER: Block process \`${proc.id}\`\n`);
       this.currentProcess = null;
       return;
     }
@@ -302,7 +297,6 @@ export class Simulator {
     if (!decision) return;
 
     this.activeDiskRequest = decision.request;
-    this.diskScheduler.printState();
 
     const opDuration = (this.diskScheduler as any).calculateTotalOperationTime(
       decision.seekTime,
@@ -325,6 +319,18 @@ export class Simulator {
     this.diskScheduler.complete(req);
     this.activeDiskRequest = null;
 
+    const finishHandlerTime = this.currentTime + this.config.disk_intr_time;
+
+    // ПЕРЕМІЩЕНО СЮДИ: Драйвер спочатку розраховує наступний рух, виводить Best decision і стан черги
+    if (this.diskScheduler.hasWork()) {
+      this.dispatchNextDiskIO(finishHandlerTime);
+    } else {
+      this.diskScheduler.printState();
+      console.log(`DRIVER: Device strategy has nothing to do`);
+      this.diskBusyUntil = -1;
+    }
+
+    // ТІЛЬКИ ПІСЛЯ драйвера - ядро будить процеси та кладе дані в кеш
     if (req.type === "WRITE" && this.pendingWriteBackTarget) {
       const target = this.pendingWriteBackTarget;
       this.pendingWriteBackTarget = null;
@@ -349,18 +355,6 @@ export class Simulator {
       this.cache.add(req.track, req.sector, false);
       console.log(`CACHE: Buffer (${req.track}:${req.sector}) added to cache`);
       this.cache.printState();
-    }
-
-    // Час обробника переривання завершиться через 50 us
-    const finishHandlerTime = this.currentTime + this.config.disk_intr_time;
-
-    // Плануємо наступне I/O, яке стартує рівно о finishHandlerTime (4'216 us)
-    if (this.diskScheduler.hasWork()) {
-      this.dispatchNextDiskIO(finishHandlerTime);
-    } else {
-      this.diskScheduler.printState();
-      console.log(`DRIVER: Device strategy has nothing to do`);
-      this.diskBusyUntil = -1;
     }
 
     this.currentTime = finishHandlerTime;
@@ -420,9 +414,11 @@ export class Simulator {
     console.log(`SCHEDULER: RunQ is empty`);
     console.log(`SCHEDULER: All processes completed`);
     console.log(`SCHEDULER: Flushing buffer cache`);
-    [...this.cache.list1, ...this.cache.list2].forEach((b) => {
+
+    [...this.cache.list1, ...this.cache.list2].reverse().forEach((b) => {
       console.log(`CACHE: Buffer (${b.track}:${b.sector}) removed from cache`);
     });
+
     console.log(`\nSCHEDULER: ${formatUs(this.currentTime)} (NEXT ITERATION)`);
     console.log(`SCHEDULER: Scheduler has nothing to do, exit`);
   }

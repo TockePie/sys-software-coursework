@@ -7,14 +7,11 @@ import { BaseDiskScheduler } from "./scheduler.js";
 
 export class FlookScheduler extends BaseDiskScheduler {
   public readonly name = "FLOOK";
-  // Черга 1 — активна черга запитів
   public queue1: DiskIORequest[] = [];
-  // Черга 2 — відкладена (заморожена) черга для нових надходжень
   public queue2: DiskIORequest[] = [];
   public direction: HeadDirection = "OUT";
 
   public schedule(req: DiskIORequest): void {
-    // Якщо диск повністю вільний і черги порожні — запит іде в queue1, інакше у queue2
     if (!this.activeBuffer && this.queue1.length === 0) {
       this.queue1.push(req);
       this.queue1.sort((a, b) => a.sector - b.sector);
@@ -25,7 +22,6 @@ export class FlookScheduler extends BaseDiskScheduler {
   }
 
   public next(currentTrack: number): DiskMoveDecision | null {
-    // Якщо черга 1 спорожніла — перекидаємо запити з черги 2 у чергу 1
     if (this.queue1.length === 0 && this.queue2.length > 0) {
       this.queue1 = this.queue2;
       this.queue2 = [];
@@ -35,7 +31,6 @@ export class FlookScheduler extends BaseDiskScheduler {
       return null;
     }
 
-    // Черга 1 завжди обробляється як LOOK у вибраному напрямку
     let eligible = this.queue1.filter((r) =>
       this.direction === "OUT"
         ? r.track >= currentTrack
@@ -50,7 +45,6 @@ export class FlookScheduler extends BaseDiskScheduler {
         this.direction === "OUT" ? eligible[0] : eligible[eligible.length - 1];
       description = `(next buffer for ${this.direction} direction)`;
     } else {
-      // Зміна напрямку
       this.direction = this.direction === "OUT" ? "IN" : "OUT";
       eligible = this.queue1;
       nextReq =
@@ -64,6 +58,9 @@ export class FlookScheduler extends BaseDiskScheduler {
 
     const move = this.evaluateMove(currentTrack, nextReq.track);
     this.logMoveDecision(currentTrack, nextReq, description, move);
+
+    // ВИВЕДЕННЯ СТАНУ ПІСЛЯ РІШЕННЯ
+    this.printState();
 
     return {
       request: nextReq,

@@ -32,7 +32,6 @@ export class LookScheduler extends BaseDiskScheduler {
       return null;
     }
 
-    // Перевірка пропуску через track_read_max
     const skippedReq = this.queue.find(
       (r) =>
         r.track === this.lastTrack && this.trackOpsCount >= this.trackReadMax,
@@ -68,6 +67,22 @@ export class LookScheduler extends BaseDiskScheduler {
       nextReq =
         this.direction === "OUT" ? eligible[0] : eligible[eligible.length - 1];
       description = "(next buffer for current direction)";
+
+      const idx = this.queue.indexOf(nextReq);
+      this.queue.splice(idx, 1);
+      this.activeBuffer = nextReq;
+
+      const move = this.evaluateMove(currentTrack, nextReq.track);
+      this.logMoveDecision(currentTrack, nextReq, description, move);
+
+      // ВИВЕДЕННЯ СТАНУ ПІСЛЯ РІШЕННЯ
+      this.printState();
+
+      return {
+        request: nextReq,
+        seekTime: move.bestTime,
+        description,
+      };
     } else {
       this.direction = this.direction === "OUT" ? "IN" : "OUT";
       eligible = workingSet;
@@ -78,7 +93,6 @@ export class LookScheduler extends BaseDiskScheduler {
           ? "(first buffer in queue)"
           : "(last buffer in queue)";
 
-      // В еталоні при зміні напрямку друкується два рішення (first і last buffer)
       const moveFirst = this.evaluateMove(currentTrack, workingSet[0].track);
       this.logMoveDecision(
         currentTrack,
@@ -101,6 +115,9 @@ export class LookScheduler extends BaseDiskScheduler {
       this.queue.splice(idx, 1);
       this.activeBuffer = nextReq;
 
+      // ВИВЕДЕННЯ СТАНУ ПІСЛЯ РІШЕННЯ ТА ЗМІНИ НАПРЯМКУ
+      this.printState();
+
       return {
         request: nextReq,
         seekTime:
@@ -108,19 +125,6 @@ export class LookScheduler extends BaseDiskScheduler {
         description,
       };
     }
-
-    const idx = this.queue.indexOf(nextReq);
-    this.queue.splice(idx, 1);
-    this.activeBuffer = nextReq;
-
-    const move = this.evaluateMove(currentTrack, nextReq.track);
-    this.logMoveDecision(currentTrack, nextReq, description, move);
-
-    return {
-      request: nextReq,
-      seekTime: move.bestTime,
-      description,
-    };
   }
 
   public complete(req: DiskIORequest): void {

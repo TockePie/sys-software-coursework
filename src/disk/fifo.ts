@@ -17,6 +17,9 @@ export class FifoScheduler extends BaseDiskScheduler {
     const nextReq = this.queue.shift()!;
     this.activeBuffer = nextReq;
 
+    // Друкуємо стан драйвера перед ухваленням рішення
+    this.printState();
+
     const move = this.evaluateMove(currentTrack, nextReq.track);
     this.logMoveDecision(currentTrack, nextReq, "(next buffer in queue)", move);
 
