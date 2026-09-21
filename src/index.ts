@@ -19,7 +19,7 @@ const scenarios: Record<string, () => void> = {
 if (!scenarioArg || !scenarios[scenarioArg]) {
   console.log(`
 Використання:
-  npx tsx src/index.ts <scenario>
+  bun ./src/index.ts <scenario>
 
 Доступні сценарії:
   1      - Сценарій 1 (output1.txt): 1 процес читає сектор 100
@@ -29,7 +29,7 @@ if (!scenarioArg || !scenarios[scenarioArg]) {
   flook  - Сценарій для Варіанту 4 (FLOOK: активна та відкладена черги)
 
 Приклад:
-  npx tsx src/index.ts 4
+  bun ./src/index.ts 4
 `)
 
   process.exit(1)

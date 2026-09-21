@@ -421,7 +421,7 @@ export class Simulator {
 
     this.cache
       .getAllBuffers()
-      .reverse()
+      .toReversed()
       .forEach((b) => {
         console.log(`CACHE: Buffer (${b.track}:${b.sector}) removed from cache`)
       })
