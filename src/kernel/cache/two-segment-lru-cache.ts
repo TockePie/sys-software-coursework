@@ -1,10 +1,4 @@
-import type { CacheBuffer } from '../types/index.js'
-
-export function fmt(map: Map<number, CacheBuffer>) {
-  return Array.from(map.values())
-    .map((b) => `(${b.track}:${b.sector})`)
-    .join(', ')
-}
+import type { CacheBuffer } from './cache-buffer.js'
 
 export class TwoSegmentLRUCache {
   private seg1 = new Map<number, CacheBuffer>()
@@ -77,7 +71,13 @@ export class TwoSegmentLRUCache {
 
   public printState() {
     console.log(`CACHE: Buffer cache LRU (list2_n ${this.maxSeg2}):`)
-    console.log(`    List 1 [${fmt(this.seg1)}]`)
-    console.log(`    List 2 [${fmt(this.seg2)}]`)
+    console.log(`    List 1 [${TwoSegmentLRUCache.fmt(this.seg1)}]`)
+    console.log(`    List 2 [${TwoSegmentLRUCache.fmt(this.seg2)}]`)
+  }
+
+  private static fmt(map: Map<number, CacheBuffer>): string {
+    return Array.from(map.values())
+      .map((b) => `(${b.track}:${b.sector})`)
+      .join(', ')
   }
 }

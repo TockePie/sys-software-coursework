@@ -1,11 +1,9 @@
-import type {
-  DiskIORequest,
-  DiskMoveDecision,
-  HeadDirection,
-  SystemConfig
-} from '../types/index.js'
-import { formatBuffers } from '../utils/format-buffers.js'
+import type { DiskIORequest } from '../../types/disk-io-request.js'
+import type { DiskMoveDecision } from '../../types/disk-move-decision.js'
+import type { HeadDirection } from '../../types/head-direction.js'
+import type { SystemConfig } from '../../types/system-config.js'
 import { BaseDiskScheduler } from './scheduler.js'
+import { formatBuffers } from './utils/format-buffers.js'
 
 export class LookScheduler extends BaseDiskScheduler {
   public readonly name = 'LOOK'

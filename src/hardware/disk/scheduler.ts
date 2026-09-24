@@ -3,8 +3,8 @@ import {
   type DiskMoveDecision,
   type HeadDirection,
   type SystemConfig
-} from '../types/index.js'
-import { formatUs } from '../utils/format-us.js'
+} from '../../types/index.js'
+import { formatUs } from '../../utils/format-us.js'
 
 export interface DiskScheduler {
   readonly name: string

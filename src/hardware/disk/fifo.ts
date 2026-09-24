@@ -1,6 +1,7 @@
-import type { DiskIORequest, DiskMoveDecision } from '../types/index.js'
-import { formatBuffers } from '../utils/format-buffers.js'
+import type { DiskIORequest } from '../../types/disk-io-request.js'
+import type { DiskMoveDecision } from '../../types/disk-move-decision.js'
 import { BaseDiskScheduler } from './scheduler.js'
+import { formatBuffers } from './utils/format-buffers.js'
 
 export class FifoScheduler extends BaseDiskScheduler {
   public readonly name = 'FIFO'

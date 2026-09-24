@@ -1,14 +1,15 @@
-import { FlookScheduler } from '../disk/flook.js'
+import { FlookScheduler } from '../hardware/disk/flook.js'
 import { Process } from '../kernel/process.js'
 import { Simulator } from '../kernel/simulator.js'
-import { baseConfig } from './shared/base-config.js'
+import { SystemConfig } from '../types/system-config.js'
 
 /**
  * Сценарій FLOOK (Варіант 4): робота активної та відкладеної черг
  */
 export function runScenarioFlook(): void {
-  const scheduler = new FlookScheduler(baseConfig)
-  const sim = new Simulator(baseConfig, scheduler)
+  const config = new SystemConfig()
+  const scheduler = new FlookScheduler(config)
+  const sim = new Simulator(config, scheduler)
 
   sim.addProcess(
     new Process('yyy', [

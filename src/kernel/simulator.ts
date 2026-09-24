@@ -1,432 +1,124 @@
-import { TwoSegmentLRUCache } from '../cache/lru-two-segment.js'
-import type { DiskScheduler } from '../disk/scheduler.js'
-import type { DiskIORequest, SystemConfig } from '../types/index.js'
+import { CpuCore } from '../hardware/cpu-core.js'
+import { DiskController } from '../hardware/disk-controller.js'
+import type { DiskScheduler } from '../hardware/disk/scheduler.js'
+import { SystemClock } from '../hardware/system-clock.js'
+import type { SystemConfig } from '../types/index.js'
 import { formatUs } from '../utils/format-us.js'
-import { Process } from './process.js'
+import { Reporter } from '../utils/reporter.js'
+import { TwoSegmentLRUCache } from './cache/two-segment-lru-cache.js'
+import { IOManager } from './io-manager.js'
+import { ProcessManager } from './process-manager.js'
+import type { Process } from './process.js'
 
 export class Simulator {
+  private clock: SystemClock
   private cache: TwoSegmentLRUCache
-
-  private currentTime = 0
-  private runQ: Process[] = []
-  private allProcesses: Process[] = []
-  private currentProcess: Process | null = null
-
-  private currentTrack = 0
-  private diskBusyUntil = -1
-  private activeDiskRequest: DiskIORequest | null = null
-  private pendingWriteBackTarget: { sector: number; processId: string } | null =
-    null
+  private processManager: ProcessManager
+  private diskController: DiskController
+  private ioManager: IOManager
+  private cpu: CpuCore
 
   constructor(
     private config: SystemConfig,
-    private diskScheduler: DiskScheduler
+    diskScheduler: DiskScheduler
   ) {
+    this.clock = new SystemClock()
     this.cache = new TwoSegmentLRUCache(config.buffers_num, config.list2_n)
+    this.processManager = new ProcessManager(config.quantum_time)
+
+    this.diskController = new DiskController(diskScheduler, config, this.clock)
+    this.ioManager = new IOManager(
+      this.cache,
+      this.diskController,
+      this.processManager,
+      config
+    )
+    this.cpu = new CpuCore(
+      this.clock,
+      config,
+      this.processManager,
+      this.diskController,
+      this.ioManager
+    )
   }
 
-  public addProcess(p: Process) {
-    this.allProcesses.push(p)
-    this.runQ.push(p)
+  public addProcess(p: Process): void {
+    this.processManager.addProcess(p)
   }
 
   public run(): void {
-    this.printHeader()
-    this.switchToNextProcess()
+    Reporter.printHeader(
+      this.config,
+      this.diskController.scheduler.name,
+      this.processManager.allProcesses
+    )
+    this.processManager.switchToNextProcess()
 
+    // Основний цикл симуляції: відділяє логіку "Що робити далі?" від конкретних імплементацій
     while (
-      this.hasUnfinishedProcesses() ||
-      this.diskScheduler.hasWork() ||
-      this.diskBusyUntil !== -1
+      this.processManager.hasUnfinishedProcesses() ||
+      this.diskController.hasPendingWork()
     ) {
-      console.log(`SCHEDULER: ${formatUs(this.currentTime)} (NEXT ITERATION)`)
+      console.log(`SCHEDULER: ${formatUs(this.clock.time)} (NEXT ITERATION)`)
 
-      if (this.diskBusyUntil !== -1 && this.diskBusyUntil <= this.currentTime) {
+      if (this.diskController.isInterruptPending()) {
         this.handleDiskInterrupt()
         continue
       }
 
-      if (!this.currentProcess) {
-        if (!this.runQ.length) {
-          if (this.diskBusyUntil === -1) break
+      if (!this.processManager.currentProcess) {
+        if (this.processManager.isRunQEmpty) {
+          if (!this.diskController.hasPendingWork()) break
 
           console.log(`SCHEDULER: RunQ is empty\n`)
           console.log(
-            `SCHEDULER: ${formatUs(this.currentTime)} (NEXT ITERATION)`
+            `SCHEDULER: ${formatUs(this.clock.time)} (NEXT ITERATION)`
           )
-          const waitTime = this.diskBusyUntil - this.currentTime
+
+          const waitTime = this.diskController.busyUntil - this.clock.time
           console.log(
             `SCHEDULER: Scheduler has nothing to do for ${formatUs(waitTime)} \n`
           )
-          this.currentTime = this.diskBusyUntil
+
+          this.clock.setTime(this.diskController.busyUntil)
           continue
         }
 
-        this.switchToNextProcess()
+        this.processManager.switchToNextProcess()
         console.log(
-          `SCHEDULER: Switch context to process \`${this.currentProcess!.id}\`\n`
+          `SCHEDULER: Switch context to process \`${this.processManager.currentProcess!.id}\`\n`
         )
         continue
       }
 
-      this.stepProcess(this.currentProcess)
+      this.cpu.stepProcess(this.processManager.currentProcess)
     }
 
-    this.printShutdown()
+    Reporter.printShutdown(this.clock.time, this.cache)
   }
 
-  private switchToNextProcess() {
-    const nextProc = this.runQ.shift()
-    if (nextProc) {
-      this.currentProcess = nextProc
-      this.currentProcess.remainingQuantum = this.config.quantum_time
-    }
-  }
-
-  private stepProcess(proc: Process) {
-    const op = proc.currentOp
-
-    switch (proc.subStep) {
-      case 'PRE_WRITE': {
-        console.log(`SCHEDULER: User mode for process \`${proc.id}\``)
-        if (proc.remainingActionTime === 0) {
-          proc.remainingActionTime = this.config.before_writing_time
-        }
-        this.executeUserMode(proc, () => {
-          proc.subStep = 'SYSCALL'
-        })
-        break
-      }
-
-      case 'SYSCALL': {
-        if (!op) return
-
-        if (!proc.syscallCostPaid) {
-          console.log(`SCHEDULER: User mode for process \`${proc.id}\``)
-          console.log(
-            `SCHEDULER: Process \`${proc.id}\` invoked ${op.type === 'r' ? 'read()' : 'write()'} for sector ${op.sector}`
-          )
-          console.log(
-            `SCHEDULER: Kernel mode (syscall) for process \`${proc.id}\``
-          )
-          proc.remainingActionTime =
-            op.type === 'r'
-              ? this.config.syscall_read_time
-              : this.config.syscall_write_time
-        } else {
-          console.log(
-            `SCHEDULER: Kernel mode (syscall) for process \`${proc.id}\``
-          )
-          proc.remainingActionTime = 0
-        }
-
-        this.executeSyscall(proc, () => {
-          this.handleSyscallLookup(proc, op)
-        })
-        break
-      }
-
-      case 'POST_READ': {
-        console.log(`SCHEDULER: User mode for process \`${proc.id}\``)
-        if (proc.remainingActionTime === 0) {
-          proc.remainingActionTime = this.config.after_reading_time
-        }
-        this.executeUserMode(proc, () => {
-          console.log(`SCHEDULER: Process \`${proc.id}\` exited\n`)
-          proc.subStep = 'DONE'
-          proc.state = 'EXITED'
-          this.currentProcess = null
-        })
-        break
-      }
-    }
-  }
-
-  private executeSyscall(proc: Process, onComplete: () => void) {
-    const needed = proc.remainingActionTime
-
-    if (
-      needed > 0 &&
-      this.diskBusyUntil !== -1 &&
-      this.diskBusyUntil < this.currentTime + needed
-    ) {
-      const worked = this.diskBusyUntil - this.currentTime
-      console.log(`... worked for ${formatUs(worked)} in system call\n`)
-      this.currentTime = this.diskBusyUntil
-      proc.remainingActionTime -= worked
-      proc.remainingQuantum -= worked
-      return
-    }
-
-    this.currentTime += needed
-    proc.remainingQuantum -= needed
-    console.log(
-      `... worked for ${formatUs(needed)} in system call, request buffer cache`
-    )
-    proc.remainingActionTime = 0
-    proc.syscallCostPaid = true
-    onComplete()
-  }
-
-  private executeUserMode(proc: Process, onComplete: () => void): void {
-    const timeSlice = Math.min(proc.remainingActionTime, proc.remainingQuantum)
-
-    if (
-      this.diskBusyUntil !== -1 &&
-      this.diskBusyUntil < this.currentTime + timeSlice
-    ) {
-      const worked = this.diskBusyUntil - this.currentTime
-      console.log(`... worked for ${formatUs(worked)} in user mode\n`)
-      this.currentTime = this.diskBusyUntil
-      proc.remainingActionTime -= worked
-      proc.remainingQuantum -= worked
-      return
-    }
-
-    this.currentTime += timeSlice
-    proc.remainingActionTime -= timeSlice
-    proc.remainingQuantum -= timeSlice
-
-    if (proc.remainingActionTime === 0) {
-      console.log(
-        `... worked for ${formatUs(timeSlice)} in user mode (completed)`
-      )
-      onComplete()
-    } else {
-      console.log(`... worked for ${formatUs(timeSlice)} in user mode\n`)
-      this.runQ.push(proc)
-      this.currentProcess = null
-    }
-  }
-
-  private handleSyscallLookup(
-    proc: Process,
-    op: { type: 'r' | 'w'; sector: number }
-  ): void {
-    const isReturningFromDisk = proc.isResumingFromIO
-    const found = this.cache.find(op.sector, !isReturningFromDisk)
-    proc.isResumingFromIO = false
-
-    if (found) {
-      console.log(
-        `CACHE: Buffer (${found.track}:${found.sector}) found in cache`
-      )
-      this.cache.printState()
-      console.log()
-
-      if (op.type === 'w') {
-        found.isDirty = true
-        console.log(
-          `SCHEDULER: Process \`${proc.id}\` modified buffer (${found.track}:${found.sector})\n`
-        )
-      }
-
-      proc.state = 'READY'
-      if (op.type === 'r') {
-        proc.subStep = 'POST_READ'
-      } else {
-        proc.advanceToNextOp()
-      }
-      return
-    }
-
-    console.log(`CACHE: Buffer for sector ${op.sector} not found in cache`)
-
-    if (this.activeDiskRequest && this.activeDiskRequest.sector === op.sector) {
-      console.log(`SCHEDULER: But this buffer is scheduled for I/O (READ)`)
-      this.activeDiskRequest.waitingProcesses.push(proc.id)
-      proc.state = 'BLOCKED_IO'
-      console.log(`SCHEDULER: Block process \`${proc.id}\`\n`)
-      this.currentProcess = null
-      return
-    }
-
-    if (this.cache.totalSize >= this.config.buffers_num) {
-      const evicted = this.cache.evict()
-      if (evicted) {
-        console.log(
-          `CACHE: Buffer (${evicted.track}:${evicted.sector}) removed from cache`
-        )
-        this.cache.printState()
-        if (evicted.isDirty) {
-          console.log(`SCHEDULER: This buffer was modified, will write it`)
-          this.pendingWriteBackTarget = {
-            sector: op.sector,
-            processId: proc.id
-          }
-          this.scheduleDiskRequest({
-            track: evicted.track,
-            sector: evicted.sector,
-            type: 'WRITE',
-            triggerProcess: proc.id,
-            waitingProcesses: [proc.id]
-          })
-          proc.state = 'BLOCKED_IO'
-          console.log(`SCHEDULER: Block process \`${proc.id}\``)
-          this.currentProcess = null
-          return
-        } else {
-          console.log(`SCHEDULER: This buffer was not modified, will reuse it`)
-        }
-      }
-    } else {
-      console.log(`CACHE: Get free buffer`)
-    }
-
-    const track = Math.floor(op.sector / this.config.sectors_per_track)
-    this.scheduleDiskRequest({
-      track,
-      sector: op.sector,
-      type: 'READ',
-      triggerProcess: proc.id,
-      waitingProcesses: [proc.id]
-    })
-    proc.state = 'BLOCKED_IO'
-    console.log(`SCHEDULER: Block process \`${proc.id}\``)
-    this.currentProcess = null
-  }
-
-  private scheduleDiskRequest(req: DiskIORequest): void {
-    console.log(
-      `DRIVER: Buffer (${req.track}:${req.sector}) scheduled for I/O (${req.type})`
-    )
-    this.diskScheduler.schedule(req)
-
-    if (this.diskBusyUntil === -1) {
-      this.dispatchNextDiskIO(this.currentTime)
-    } else {
-      this.diskScheduler.printState()
-    }
-  }
-
-  private dispatchNextDiskIO(startTime: number): void {
-    const decision = this.diskScheduler.next(this.currentTrack)
-    if (!decision) return
-
-    this.activeDiskRequest = decision.request
-    const opDuration = (this.diskScheduler as any).calculateTotalOperationTime(
-      decision.seekTime
-    )
-    this.currentTrack = decision.request.track
-    this.diskBusyUntil = startTime + opDuration
-    console.log(
-      `SCHEDULER: Next interrupt from disk will be at ${formatUs(this.diskBusyUntil)}`
-    )
-  }
-
-  private handleDiskInterrupt() {
+  private handleDiskInterrupt(): void {
     console.log(`SCHEDULER: Disk interrupt handler was invoked`)
     console.log(`DRIVER: Interrupt from disk`)
 
-    const req = this.activeDiskRequest!
-    console.log(
-      `DRIVER: Completed I/O (${req.type}) for buffer (${req.track}:${req.sector})`
-    )
-    this.diskScheduler.complete(req)
-    this.activeDiskRequest = null
+    const req = this.diskController.completeActiveRequest()
+    const finishHandlerTime = this.clock.time + this.config.disk_intr_time
 
-    const finishHandlerTime = this.currentTime + this.config.disk_intr_time
-
-    if (this.diskScheduler.hasWork()) {
-      this.dispatchNextDiskIO(finishHandlerTime)
+    if (this.diskController.scheduler.hasWork()) {
+      this.diskController.dispatchNext(finishHandlerTime)
     } else {
-      this.diskScheduler.printState()
+      this.diskController.scheduler.printState()
       console.log(`DRIVER: Device strategy has nothing to do`)
-      this.diskBusyUntil = -1
+      this.diskController.busyUntil = -1
     }
 
-    if (req.type === 'WRITE' && this.pendingWriteBackTarget) {
-      const target = this.pendingWriteBackTarget
-      this.pendingWriteBackTarget = null
-      const trk = Math.floor(target.sector / this.config.sectors_per_track)
-      this.scheduleDiskRequest({
-        track: trk,
-        sector: target.sector,
-        type: 'READ',
-        triggerProcess: target.processId,
-        waitingProcesses: [target.processId]
-      })
-    } else {
-      req.waitingProcesses.forEach((pid, index) => {
-        console.log(`SCHEDULER: Wake up process \`${pid}\``)
-        const p = this.allProcesses.find((x) => x.id === pid)
-        if (p) {
-          p.isResumingFromIO = index === 0
-          p.state = 'READY'
-          this.runQ.push(p)
-        }
-      })
-      this.cache.add(req.track, req.sector, false)
-      console.log(`CACHE: Buffer (${req.track}:${req.sector}) added to cache`)
-      this.cache.printState()
+    if (req) {
+      this.ioManager.onDiskInterrupt(req)
     }
 
-    this.currentTime = finishHandlerTime
+    this.clock.setTime(finishHandlerTime)
     console.log(
       `... worked for ${this.config.disk_intr_time} us in disk interrupt handler\n`
     )
-  }
-
-  private hasUnfinishedProcesses() {
-    return this.allProcesses.some((p) => !p.isCompleted())
-  }
-
-  private printHeader() {
-    const schedName =
-      this.diskScheduler.name === 'LOOK'
-        ? `LOOK (track_read_max ${this.config.track_read_max ?? 1})`
-        : this.diskScheduler.name
-
-    console.log(`Buffer cache LRU (list2_n ${this.config.list2_n})`)
-    console.log(`Device strategy ${schedName}\n`)
-
-    for (const p of this.allProcesses) {
-      console.log(`SCHEDULER: Process \`${p.id}\` was added`)
-      const opsStr = p.ops.map((o) => `{'${o.type}',${o.sector}}`).join(', ')
-      console.log(`    {${opsStr}, }\n`)
-    }
-
-    console.log(`Settings:`)
-    console.log(`    syscall_read_time   ${this.config.syscall_read_time}`)
-    console.log(`    syscall_write_time  ${this.config.syscall_write_time}`)
-    console.log(`    disk_intr_time      ${this.config.disk_intr_time}`)
-    console.log(
-      `    quantum_time        ${this.formatNumber(this.config.quantum_time)}`
-    )
-    console.log(
-      `    before_writing_time ${this.formatNumber(this.config.before_writing_time)}`
-    )
-    console.log(
-      `    after_reading_time  ${this.formatNumber(this.config.after_reading_time)}\n`
-    )
-    console.log(`    buffers_num         ${this.config.buffers_num}\n`)
-    console.log(`    tracks_num          ${this.config.tracks_num}`)
-    console.log(`    sectors_per_track   ${this.config.sectors_per_track}`)
-    console.log(`    track_seek_time     ${this.config.track_seek_time}`)
-    console.log(`    rewind_seek_time    ${this.config.rewind_seek_time}\n`)
-    console.log(
-      `    rotation_delay_time ${this.formatNumber(this.config.rotation_delay_time)}`
-    )
-    console.log(`    sector_access_time  ${this.config.sector_access_time}\n`)
-  }
-
-  private formatNumber(n: number) {
-    return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, "'")
-  }
-
-  private printShutdown() {
-    console.log(`SCHEDULER: RunQ is empty`)
-    console.log(`SCHEDULER: All processes completed`)
-    console.log(`SCHEDULER: Flushing buffer cache`)
-
-    this.cache
-      .getAllBuffers()
-      .toReversed()
-      .forEach((b) => {
-        console.log(`CACHE: Buffer (${b.track}:${b.sector}) removed from cache`)
-      })
-
-    console.log(`\nSCHEDULER: ${formatUs(this.currentTime)} (NEXT ITERATION)`)
-    console.log(`SCHEDULER: Scheduler has nothing to do, exit`)
   }
 }

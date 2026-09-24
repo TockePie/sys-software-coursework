@@ -2,9 +2,9 @@ import type {
   DiskIORequest,
   DiskMoveDecision,
   HeadDirection
-} from '../types/index.js'
-import { formatBuffers } from '../utils/format-buffers.js'
+} from '../../types/index.js'
 import { BaseDiskScheduler } from './scheduler.js'
+import { formatBuffers } from './utils/format-buffers.js'
 
 export class FlookScheduler extends BaseDiskScheduler {
   public readonly name = 'FLOOK'

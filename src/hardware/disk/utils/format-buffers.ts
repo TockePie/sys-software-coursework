@@ -1,4 +1,4 @@
-import type { DiskIORequest } from '../types/disk-io-request.js'
+import type { DiskIORequest } from '../../../types/disk-io-request.js'
 
 export function formatBuffers(list: DiskIORequest[]) {
   return (
