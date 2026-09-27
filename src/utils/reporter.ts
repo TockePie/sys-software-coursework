@@ -1,6 +1,7 @@
-import { TwoSegmentLRUCache } from '../kernel/cache/two-segment-lru-cache.js'
-import type { Process } from '../kernel/process.js'
-import type { SystemConfig } from '../types/index.js'
+import type { TwoSegmentLRUCache } from '@/kernel/cache/two-segment-lru-cache.js'
+import type { Process } from '@/kernel/process.js'
+import type { SystemConfig } from '@/types/index.js'
+
 import { formatUs } from './format-us.js'
 
 export class Reporter {

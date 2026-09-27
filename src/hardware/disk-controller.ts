@@ -1,7 +1,7 @@
-import type { DiskIORequest } from '../types/disk-io-request.js'
-import type { SystemConfig } from '../types/system-config.js'
-import { formatUs } from '../utils/format-us.js'
-import type { DiskScheduler } from './disk/scheduler.js'
+import type { DiskIORequest, SystemConfig } from '@/types/index.js'
+import { formatUs } from '@/utils/format-us.js'
+
+import type { BaseDiskScheduler } from './disk/scheduler.js'
 import type { SystemClock } from './system-clock.js'
 
 export class DiskController {
@@ -12,7 +12,7 @@ export class DiskController {
     null
 
   constructor(
-    public readonly scheduler: DiskScheduler,
+    public readonly scheduler: BaseDiskScheduler,
     private config: SystemConfig,
     private clock: SystemClock
   ) {}

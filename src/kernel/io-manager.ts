@@ -1,5 +1,6 @@
-import { DiskController } from '../hardware/disk-controller.js'
-import type { DiskIORequest, SystemConfig } from '../types/index.js'
+import { DiskController } from '@/hardware/disk-controller.js'
+import type { DiskIORequest, SystemConfig } from '@/types/index.js'
+
 import { TwoSegmentLRUCache } from './cache/two-segment-lru-cache.js'
 import { ProcessManager } from './process-manager.js'
 import type { Process } from './process.js'

@@ -1,10 +1,11 @@
-import { CpuCore } from '../hardware/cpu-core.js'
-import { DiskController } from '../hardware/disk-controller.js'
-import type { DiskScheduler } from '../hardware/disk/scheduler.js'
-import { SystemClock } from '../hardware/system-clock.js'
-import type { SystemConfig } from '../types/index.js'
-import { formatUs } from '../utils/format-us.js'
-import { Reporter } from '../utils/reporter.js'
+import { CpuCore } from '@/hardware/cpu-core.js'
+import { DiskController } from '@/hardware/disk-controller.js'
+import type { BaseDiskScheduler } from '@/hardware/disk/scheduler.js'
+import { SystemClock } from '@/hardware/system-clock.js'
+import { SystemConfig } from '@/types/index.js'
+import { formatUs } from '@/utils/format-us.js'
+import { Reporter } from '@/utils/reporter.js'
+
 import { TwoSegmentLRUCache } from './cache/two-segment-lru-cache.js'
 import { IOManager } from './io-manager.js'
 import { ProcessManager } from './process-manager.js'
@@ -20,7 +21,7 @@ export class Simulator {
 
   constructor(
     private config: SystemConfig,
-    diskScheduler: DiskScheduler
+    diskScheduler: BaseDiskScheduler
   ) {
     this.clock = new SystemClock()
     this.cache = new TwoSegmentLRUCache(config.buffers_num, config.list2_n)

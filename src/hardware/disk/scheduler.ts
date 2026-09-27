@@ -1,26 +1,12 @@
-import {
-  type DiskIORequest,
-  type DiskMoveDecision,
-  type HeadDirection,
-  type SystemConfig
-} from '../../types/index.js'
-import { formatUs } from '../../utils/format-us.js'
-
-export interface DiskScheduler {
-  readonly name: string
-  schedule(req: DiskIORequest): void
-  next(currentTrack: number): DiskMoveDecision | null
-  complete(req: DiskIORequest): void
-  printState(): void
-  hasWork(): boolean
-}
-
-export type MoveEvaluation = {
-  bestTime: number
-  directTime: number
-  rewindTime: number
-  isNoMove: boolean
-}
+import type {
+  DiskIORequest,
+  DiskMoveDecision,
+  DiskScheduler,
+  HeadDirection,
+  MoveEvaluation,
+  SystemConfig
+} from '@/types/index.js'
+import { formatUs } from '@/utils/format-us.js'
 
 export abstract class BaseDiskScheduler implements DiskScheduler {
   public abstract readonly name: string

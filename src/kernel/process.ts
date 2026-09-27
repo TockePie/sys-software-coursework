@@ -1,4 +1,4 @@
-import type { IOOperation, ProcessState } from '../types/index.js'
+import type { IOOperation, ProcessState } from '@/types/index.js'
 
 type SubStep = 'PRE_WRITE' | 'SYSCALL' | 'POST_READ' | 'DONE'
 

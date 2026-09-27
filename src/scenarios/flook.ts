@@ -1,7 +1,7 @@
-import { FlookScheduler } from '../hardware/disk/flook.js'
-import { Process } from '../kernel/process.js'
-import { Simulator } from '../kernel/simulator.js'
-import { SystemConfig } from '../types/system-config.js'
+import { FlookScheduler } from '@/hardware/disk/flook.js'
+import { Process } from '@/kernel/process.js'
+import { Simulator } from '@/kernel/simulator.js'
+import { SystemConfig } from '@/types/index.js'
 
 /**
  * Сценарій FLOOK (Варіант 4): робота активної та відкладеної черг

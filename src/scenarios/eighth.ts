@@ -1,7 +1,7 @@
-import { LookScheduler } from '../hardware/disk/look.js'
-import { Process } from '../kernel/process.js'
-import { Simulator } from '../kernel/simulator.js'
-import { SystemConfig } from '../types/index.js'
+import { LookScheduler } from '@/hardware/disk/look.js'
+import { Process } from '@/kernel/process.js'
+import { Simulator } from '@/kernel/simulator.js'
+import { SystemConfig } from '@/types/index.js'
 
 /**
  * Сценарій 8 (output8.txt): 3 процеси читають сектори 100, 110, 1500; LOOK (track_read_max 2)

@@ -1,10 +1,11 @@
-import { IOManager } from '../kernel/io-manager.js'
-import { ProcessManager } from '../kernel/process-manager.js'
-import type { Process } from '../kernel/process.js'
-import type { SystemConfig } from '../types/index.js'
-import { formatUs } from '../utils/format-us.js'
-import { DiskController } from './disk-controller.js'
-import { SystemClock } from './system-clock.js'
+import type { IOManager } from '@/kernel/io-manager.js'
+import type { ProcessManager } from '@/kernel/process-manager.js'
+import type { Process } from '@/kernel/process.js'
+import type { SystemConfig } from '@/types/system-config.js'
+import { formatUs } from '@/utils/format-us.js'
+
+import type { DiskController } from './disk-controller.js'
+import type { SystemClock } from './system-clock.js'
 
 export class CpuCore {
   constructor(

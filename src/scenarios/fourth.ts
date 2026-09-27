@@ -1,7 +1,7 @@
-import { FifoScheduler } from '../hardware/disk/fifo.js'
-import { Process } from '../kernel/process.js'
-import { Simulator } from '../kernel/simulator.js'
-import { SystemConfig } from '../types/system-config.js'
+import { FifoScheduler } from '@/hardware/disk/fifo.js'
+import { Process } from '@/kernel/process.js'
+import { Simulator } from '@/kernel/simulator.js'
+import { SystemConfig } from '@/types/index.js'
 
 /**
  * Сценарій 4 (output4.txt): 2 процеси одночасно читають сектор 100
