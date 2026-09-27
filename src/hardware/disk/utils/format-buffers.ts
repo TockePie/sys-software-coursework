@@ -1,8 +1,11 @@
 import type { DiskIORequest } from '@/types/disk-io-request.js'
 
-export function formatBuffers(list: DiskIORequest[]) {
-  return (
-    list.map((b) => `(${b.track}:${b.sector})`).join(', ') +
-    (list.length ? ', ' : '')
-  )
+const SEPARATOR = ', '
+const formatRequest = ({ track, sector }: DiskIORequest): string =>
+  `(${track}:${sector})`
+
+export function formatBuffers(list: DiskIORequest[]): string {
+  if (list.length === 0) return ''
+
+  return list.map(formatRequest).join(SEPARATOR) + SEPARATOR
 }

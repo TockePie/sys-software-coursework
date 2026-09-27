@@ -3,11 +3,14 @@ import type { DiskIORequest, DiskMoveDecision } from '@/types/index.js'
 import { BaseDiskScheduler } from './scheduler.js'
 import { formatBuffers } from './utils/format-buffers.js'
 
+const SCHEDULER_NAME = 'FIFO'
+const QUEUE_DECISION_DESCRIPTION = '(next buffer in queue)'
+
 export class FifoScheduler extends BaseDiskScheduler {
-  public readonly name = 'FIFO'
+  public readonly name = SCHEDULER_NAME
   public queue: DiskIORequest[] = []
 
-  public schedule(req: DiskIORequest) {
+  public schedule(req: DiskIORequest): void {
     this.queue.push(req)
   }
 
@@ -19,16 +22,21 @@ export class FifoScheduler extends BaseDiskScheduler {
     this.printState()
 
     const move = this.evaluateMove(currentTrack, nextReq.track)
-    this.logMoveDecision(currentTrack, nextReq, '(next buffer in queue)', move)
+    this.logMoveDecision(
+      currentTrack,
+      nextReq,
+      QUEUE_DECISION_DESCRIPTION,
+      move
+    )
 
     return {
       request: nextReq,
       seekTime: move.bestTime,
-      description: '(next buffer in queue)'
+      description: QUEUE_DECISION_DESCRIPTION
     }
   }
 
-  public complete(_req: DiskIORequest) {
+  public complete(_req: DiskIORequest): void {
     this.activeBuffer = null
   }
 
@@ -36,7 +44,7 @@ export class FifoScheduler extends BaseDiskScheduler {
     return Boolean(this.queue.length || this.activeBuffer)
   }
 
-  public printState() {
+  public printState(): void {
     console.log(`DRIVER: Device strategy FIFO:`)
     if (this.activeBuffer) {
       console.log(

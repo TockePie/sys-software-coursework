@@ -8,47 +8,52 @@ import type {
 import { BaseDiskScheduler } from './scheduler.js'
 import { formatBuffers } from './utils/format-buffers.js'
 
+const SCHEDULER_NAME = 'LOOK'
+const DEFAULT_TRACK_READ_MAX = 1
+const NO_TRACK_RECORDED = -1
+
+const DIRECTION = {
+  OUT: 'OUT',
+  IN: 'IN'
+} as const satisfies Record<string, HeadDirection>
+
+const DESCRIPTIONS = {
+  CURRENT_DIRECTION: '(next buffer for current direction)',
+  QUEUE_HEAD: '(first buffer in queue)',
+  QUEUE_TAIL: '(last buffer in queue)'
+} as const
+
+const pickBoundaryRequest = (
+  list: DiskIORequest[],
+  direction: HeadDirection
+): DiskIORequest =>
+  (direction === DIRECTION.OUT ? list[0] : list[list.length - 1])!
+
 export class LookScheduler extends BaseDiskScheduler {
-  public readonly name = 'LOOK'
+  public readonly name = SCHEDULER_NAME
   public queue: DiskIORequest[] = []
-  public direction: HeadDirection = 'OUT'
+  public direction: HeadDirection = DIRECTION.OUT
 
   private trackReadMax: number
   private trackOpsCount = 0
-  private lastTrack = -1
+  private lastTrack = NO_TRACK_RECORDED
 
-  constructor(config: SystemConfig, trackReadMax = 1) {
+  constructor(config: SystemConfig, trackReadMax = DEFAULT_TRACK_READ_MAX) {
     super(config)
     this.trackReadMax = config.track_read_max ?? trackReadMax
   }
 
-  public schedule(req: DiskIORequest) {
+  public schedule(req: DiskIORequest): void {
     this.queue.push(req)
     this.queue.sort((a, b) => a.sector - b.sector)
   }
 
   public next(currentTrack: number): DiskMoveDecision | null {
-    if (!this.queue.length) return null
+    if (this.queue.length === 0) return null
 
-    const isTrackBlocked = this.trackOpsCount >= this.trackReadMax
-    const skippedReq = isTrackBlocked
-      ? this.queue.find((r) => r.track === this.lastTrack)
-      : undefined
-
-    if (skippedReq) {
-      console.log(
-        `DRIVER: Too many I/O requests for one track, skip buffer (${skippedReq.track}:${skippedReq.sector})`
-      )
-    }
-
-    const allowed = isTrackBlocked
-      ? this.queue.filter((req) => req.track !== this.lastTrack)
-      : this.queue
-
-    const workingSet = allowed.length ? allowed : this.queue
-
-    let eligible = workingSet.filter((r) =>
-      this.direction === 'OUT'
+    const workingSet = this.resolveWorkingSet()
+    const matchingInDirection = workingSet.filter((r) =>
+      this.direction === DIRECTION.OUT
         ? r.track >= currentTrack
         : r.track <= currentTrack
     )
@@ -57,47 +62,42 @@ export class LookScheduler extends BaseDiskScheduler {
     let description: string
     let seekTime: number
 
-    if (eligible.length) {
-      nextReq = (
-        this.direction === 'OUT' ? eligible[0] : eligible[eligible.length - 1]
-      )!
-      description = '(next buffer for current direction)'
+    if (matchingInDirection.length > 0) {
+      nextReq = pickBoundaryRequest(matchingInDirection, this.direction)
+      description = DESCRIPTIONS.CURRENT_DIRECTION
 
       const move = this.evaluateMove(currentTrack, nextReq.track)
       this.logMoveDecision(currentTrack, nextReq, description, move)
       seekTime = move.bestTime
     } else {
-      this.direction = this.direction === 'OUT' ? 'IN' : 'OUT'
-      eligible = workingSet
-      nextReq = (
-        this.direction === 'OUT' ? eligible[0] : eligible[eligible.length - 1]
-      )!
-      description =
-        this.direction === 'IN'
-          ? '(first buffer in queue)'
-          : '(last buffer in queue)'
+      this.direction =
+        this.direction === DIRECTION.OUT ? DIRECTION.IN : DIRECTION.OUT
+      nextReq = pickBoundaryRequest(workingSet, this.direction)
 
-      const firstReq = workingSet[0]!
-      const lastReq = workingSet[workingSet.length - 1]!
+      const headReq = workingSet[0]!
+      const tailReq = workingSet[workingSet.length - 1]!
 
-      const moveFirst = this.evaluateMove(currentTrack, firstReq.track)
+      const moveHead = this.evaluateMove(currentTrack, headReq.track)
       this.logMoveDecision(
         currentTrack,
-        firstReq,
-        '(first buffer in queue)',
-        moveFirst
+        headReq,
+        DESCRIPTIONS.QUEUE_HEAD,
+        moveHead
       )
 
-      const moveLast = this.evaluateMove(currentTrack, lastReq.track)
+      const moveTail = this.evaluateMove(currentTrack, tailReq.track)
       this.logMoveDecision(
         currentTrack,
-        lastReq,
-        '(last buffer in queue)',
-        moveLast
+        tailReq,
+        DESCRIPTIONS.QUEUE_TAIL,
+        moveTail
       )
 
-      seekTime =
-        this.direction === 'IN' ? moveFirst.bestTime : moveLast.bestTime
+      const isHeadingIn = this.direction === DIRECTION.IN
+      description = isHeadingIn
+        ? DESCRIPTIONS.QUEUE_HEAD
+        : DESCRIPTIONS.QUEUE_TAIL
+      seekTime = isHeadingIn ? moveHead.bestTime : moveTail.bestTime
     }
 
     this.queue.splice(this.queue.indexOf(nextReq), 1)
@@ -111,7 +111,27 @@ export class LookScheduler extends BaseDiskScheduler {
     }
   }
 
-  public complete(req: DiskIORequest) {
+  private resolveWorkingSet(): DiskIORequest[] {
+    const isTrackBlocked = this.trackOpsCount >= this.trackReadMax
+    if (!isTrackBlocked) return this.queue
+
+    const skippedReq = this.queue.find((r) => r.track === this.lastTrack)
+    if (skippedReq) {
+      console.log(
+        `DRIVER: Too many I/O requests for one track, skip buffer (${skippedReq.track}:${skippedReq.sector})`
+      )
+    }
+
+    const unblocked = this.queue.filter((req) => req.track !== this.lastTrack)
+
+    if (unblocked.length > 0) {
+      return unblocked
+    } else {
+      return this.queue
+    }
+  }
+
+  public complete(req: DiskIORequest): void {
     if (req.track === this.lastTrack) {
       this.trackOpsCount++
     } else {

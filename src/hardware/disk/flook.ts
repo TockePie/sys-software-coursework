@@ -7,41 +7,57 @@ import type {
 import { BaseDiskScheduler } from './scheduler.js'
 import { formatBuffers } from './utils/format-buffers.js'
 
+const SCHEDULER_NAME = 'FLOOK'
+
+const DIRECTION = {
+  OUT: 'OUT',
+  IN: 'IN'
+} as const satisfies Record<string, HeadDirection>
+
+const createDirectionDescription = (dir: HeadDirection): string =>
+  `(next buffer for ${dir} direction)`
+
+const pickBoundaryRequest = (
+  list: DiskIORequest[],
+  direction: HeadDirection
+): DiskIORequest =>
+  (direction === DIRECTION.OUT ? list[0] : list[list.length - 1])!
+
 export class FlookScheduler extends BaseDiskScheduler {
-  public readonly name = 'FLOOK'
+  public readonly name = SCHEDULER_NAME
   public queue1: DiskIORequest[] = []
   public queue2: DiskIORequest[] = []
-  public direction: HeadDirection = 'OUT'
+  public direction: HeadDirection = DIRECTION.OUT
 
-  public schedule(req: DiskIORequest) {
-    const targetQueue =
-      !this.activeBuffer && !this.queue1.length ? this.queue1 : this.queue2
+  public schedule(req: DiskIORequest): void {
+    const isPrimaryIdle = !this.activeBuffer && this.queue1.length === 0
+    const targetQueue = isPrimaryIdle ? this.queue1 : this.queue2
+
     targetQueue.push(req)
     targetQueue.sort((a, b) => a.sector - b.sector)
   }
 
   public next(currentTrack: number): DiskMoveDecision | null {
-    if (!this.queue1.length) {
-      if (!this.queue2.length) return null
+    if (this.queue1.length === 0) {
+      if (this.queue2.length === 0) return null
       this.queue1 = this.queue2
       this.queue2 = []
     }
 
     let eligible = this.queue1.filter((r) =>
-      this.direction === 'OUT'
+      this.direction === DIRECTION.OUT
         ? r.track >= currentTrack
         : r.track <= currentTrack
     )
 
-    if (!eligible.length) {
-      this.direction = this.direction === 'OUT' ? 'IN' : 'OUT'
+    if (eligible.length === 0) {
+      this.direction =
+        this.direction === DIRECTION.OUT ? DIRECTION.IN : DIRECTION.OUT
       eligible = this.queue1
     }
 
-    const nextReq = (
-      this.direction === 'OUT' ? eligible[0] : eligible[eligible.length - 1]
-    )!
-    const description = `(next buffer for ${this.direction} direction)`
+    const nextReq = pickBoundaryRequest(eligible, this.direction)
+    const description = createDirectionDescription(this.direction)
 
     this.queue1.splice(this.queue1.indexOf(nextReq), 1)
     this.activeBuffer = nextReq
@@ -57,7 +73,7 @@ export class FlookScheduler extends BaseDiskScheduler {
     }
   }
 
-  public complete(_req: DiskIORequest) {
+  public complete(_req: DiskIORequest): void {
     this.activeBuffer = null
   }
 
@@ -67,7 +83,7 @@ export class FlookScheduler extends BaseDiskScheduler {
     )
   }
 
-  public printState() {
+  public printState(): void {
     console.log(`DRIVER: Device strategy FLOOK:`)
     if (this.activeBuffer) {
       console.log(

@@ -8,10 +8,20 @@ import type {
 } from '@/types/index.js'
 import { formatUs } from '@/utils/format-us.js'
 
+const DEFAULT_DIRECTION: HeadDirection = 'OUT'
+const FIRST_TRACK = 0
+
+const NO_MOVE_EVALUATION: Readonly<MoveEvaluation> = Object.freeze({
+  bestTime: 0,
+  directTime: 0,
+  rewindTime: 0,
+  isNoMove: true
+})
+
 export abstract class BaseDiskScheduler implements DiskScheduler {
   public abstract readonly name: string
   public activeBuffer: DiskIORequest | null = null
-  public direction: HeadDirection = 'OUT'
+  public direction: HeadDirection = DEFAULT_DIRECTION
 
   constructor(protected config: SystemConfig) {}
 
@@ -23,12 +33,16 @@ export abstract class BaseDiskScheduler implements DiskScheduler {
 
   protected evaluateMove(fromTrack: number, toTrack: number): MoveEvaluation {
     if (fromTrack === toTrack) {
-      return { bestTime: 0, directTime: 0, rewindTime: 0, isNoMove: true }
+      return NO_MOVE_EVALUATION
     }
 
     const { track_seek_time, rewind_seek_time, tracks_num } = this.config
-    const directTime = Math.abs(fromTrack - toTrack) * track_seek_time
-    const rewindOffset = toTrack === 0 ? 0 : tracks_num - 1 - toTrack
+    const lastTrackIndex = tracks_num - 1
+
+    const directDistance = Math.abs(fromTrack - toTrack)
+    const directTime = directDistance * track_seek_time
+
+    const rewindOffset = toTrack === FIRST_TRACK ? 0 : lastTrackIndex - toTrack
     const rewindTime = rewind_seek_time + rewindOffset * track_seek_time
 
     return {
@@ -44,7 +58,7 @@ export abstract class BaseDiskScheduler implements DiskScheduler {
     target: DiskIORequest,
     description: string,
     move: MoveEvaluation
-  ) {
+  ): void {
     console.log(
       `DRIVER: Best move decision for tracks ${fromTrack} => (${target.track}:${target.sector}) ${description}`
     )
@@ -57,11 +71,9 @@ export abstract class BaseDiskScheduler implements DiskScheduler {
     }
   }
 
-  public calculateTotalOperationTime(seekTime: number) {
-    return (
-      seekTime +
-      this.config.rotation_delay_time +
-      this.config.sector_access_time
-    )
+  public calculateTotalOperationTime(seekTime: number): number {
+    const { rotation_delay_time, sector_access_time } = this.config
+
+    return seekTime + rotation_delay_time + sector_access_time
   }
 }
