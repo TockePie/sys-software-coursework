@@ -36,10 +36,14 @@ export class TwoSegmentLRUCache {
         this.seg2.set(sector, b1)
 
         if (this.seg2.size > this.maxSeg2) {
-          const lruKey = this.seg2.keys().next().value!
-          const overflow = this.seg2.get(lruKey)!
-          this.seg2.delete(lruKey)
-          this.seg1.set(lruKey, overflow)
+          const lruKey = this.seg2.keys().next().value
+          if (lruKey !== undefined) {
+            const overflow = this.seg2.get(lruKey)
+            if (overflow) {
+              this.seg2.delete(lruKey)
+              this.seg1.set(lruKey, overflow)
+            }
+          }
         }
       }
       return b1

@@ -1,21 +1,16 @@
-import type {
-  DiskIORequest,
-  DiskMoveDecision,
+import {
   HeadDirection,
-  SystemConfig
+  type DiskIORequest,
+  type DiskMoveDecision,
+  type SystemConfig
 } from '@/types/index.js'
+import { formatList } from '@/utils/format-list.js'
 
 import { BaseDiskScheduler } from './scheduler.js'
-import { formatBuffers } from './utils/format-buffers.js'
 
 const SCHEDULER_NAME = 'LOOK'
 const DEFAULT_TRACK_READ_MAX = 1
 const NO_TRACK_RECORDED = -1
-
-const DIRECTION = {
-  OUT: 'OUT',
-  IN: 'IN'
-} as const satisfies Record<string, HeadDirection>
 
 const DESCRIPTIONS = {
   CURRENT_DIRECTION: '(next buffer for current direction)',
@@ -26,13 +21,17 @@ const DESCRIPTIONS = {
 const pickBoundaryRequest = (
   list: DiskIORequest[],
   direction: HeadDirection
-): DiskIORequest =>
-  (direction === DIRECTION.OUT ? list[0] : list[list.length - 1])!
+): DiskIORequest => {
+  const req = direction === HeadDirection.OUT ? list[0] : list[list.length - 1]
+  if (!req) {
+    throw new Error('Cannot pick boundary request from an empty list')
+  }
+  return req
+}
 
 export class LookScheduler extends BaseDiskScheduler {
   public readonly name = SCHEDULER_NAME
   public queue: DiskIORequest[] = []
-  public direction: HeadDirection = DIRECTION.OUT
 
   private trackReadMax: number
   private trackOpsCount = 0
@@ -53,7 +52,7 @@ export class LookScheduler extends BaseDiskScheduler {
 
     const workingSet = this.resolveWorkingSet()
     const matchingInDirection = workingSet.filter((r) =>
-      this.direction === DIRECTION.OUT
+      this.direction === HeadDirection.OUT
         ? r.track >= currentTrack
         : r.track <= currentTrack
     )
@@ -71,11 +70,17 @@ export class LookScheduler extends BaseDiskScheduler {
       seekTime = move.bestTime
     } else {
       this.direction =
-        this.direction === DIRECTION.OUT ? DIRECTION.IN : DIRECTION.OUT
+        this.direction === HeadDirection.OUT
+          ? HeadDirection.IN
+          : HeadDirection.OUT
       nextReq = pickBoundaryRequest(workingSet, this.direction)
 
-      const headReq = workingSet[0]!
-      const tailReq = workingSet[workingSet.length - 1]!
+      const headReq = workingSet[0]
+      const tailReq = workingSet[workingSet.length - 1]
+
+      if (!headReq || !tailReq) {
+        throw new Error('Working set is missing boundary requests')
+      }
 
       const moveHead = this.evaluateMove(currentTrack, headReq.track)
       this.logMoveDecision(
@@ -93,7 +98,7 @@ export class LookScheduler extends BaseDiskScheduler {
         moveTail
       )
 
-      const isHeadingIn = this.direction === DIRECTION.IN
+      const isHeadingIn = this.direction === HeadDirection.IN
       description = isHeadingIn
         ? DESCRIPTIONS.QUEUE_HEAD
         : DESCRIPTIONS.QUEUE_TAIL
@@ -155,6 +160,11 @@ export class LookScheduler extends BaseDiskScheduler {
         `    Active buffer (${this.activeBuffer.track}:${this.activeBuffer.sector})`
       )
     }
-    console.log(`    Schedule queue [${formatBuffers(this.queue)}]`)
+
+    const queueString = formatList(
+      this.queue,
+      (req) => `(${req.track}:${req.sector})`
+    )
+    console.log(`    Schedule queue [${queueString}}]`)
   }
 }

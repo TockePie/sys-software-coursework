@@ -1,7 +1,10 @@
 import type { IOManager } from '@/kernel/io-manager.js'
 import type { ProcessManager } from '@/kernel/process-manager.js'
-import type { Process } from '@/kernel/process.js'
-import type { SystemConfig } from '@/types/system-config.js'
+import {
+  ProcessSubStep,
+  type IProcess,
+  type SystemConfig
+} from '@/types/index.js'
 import { formatUs } from '@/utils/format-us.js'
 
 import type { DiskController } from './disk-controller.js'
@@ -16,7 +19,7 @@ export class CpuCore {
     private ioManager: IOManager
   ) {}
 
-  public stepProcess(proc: Process): void {
+  public stepProcess(proc: IProcess): void {
     const op = proc.currentOp
 
     switch (proc.subStep) {
@@ -26,7 +29,7 @@ export class CpuCore {
           proc.remainingActionTime = this.config.before_writing_time
         }
         this.executeUserMode(proc, () => {
-          proc.subStep = 'SYSCALL'
+          proc.subStep = ProcessSubStep.SYSCALL
         })
         break
       }
@@ -73,7 +76,7 @@ export class CpuCore {
     }
   }
 
-  private executeSyscall(proc: Process, onComplete: () => void): void {
+  private executeSyscall(proc: IProcess, onComplete: () => void): void {
     const needed = proc.remainingActionTime
     const busyUntil = this.diskController.busyUntil
 
@@ -100,7 +103,7 @@ export class CpuCore {
     onComplete()
   }
 
-  private executeUserMode(proc: Process, onComplete: () => void): void {
+  private executeUserMode(proc: IProcess, onComplete: () => void): void {
     const timeSlice = Math.min(proc.remainingActionTime, proc.remainingQuantum)
     const busyUntil = this.diskController.busyUntil
 

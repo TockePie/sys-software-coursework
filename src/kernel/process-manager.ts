@@ -1,13 +1,13 @@
-import type { Process } from './process.js'
+import { ProcessState, ProcessSubStep, type IProcess } from '@/types/index.js'
 
 export class ProcessManager {
-  private runQ: Process[] = []
-  public allProcesses: Process[] = []
-  public currentProcess: Process | null = null
+  private runQ: IProcess[] = []
+  public allProcesses: IProcess[] = []
+  public currentProcess: IProcess | null = null
 
   constructor(private quantumTime: number) {}
 
-  public addProcess(p: Process): void {
+  public addProcess(p: IProcess): void {
     this.allProcesses.push(p)
     this.runQ.push(p)
   }
@@ -30,7 +30,7 @@ export class ProcessManager {
 
   public blockProcess(procId: string): void {
     const p = this.allProcesses.find((x) => x.id === procId)
-    if (p) p.state = 'BLOCKED_IO'
+    if (p) p.state = ProcessState.BLOCKED_IO
     if (this.currentProcess?.id === procId) {
       this.currentProcess = null
     }
@@ -40,7 +40,7 @@ export class ProcessManager {
     const p = this.allProcesses.find((x) => x.id === procId)
     if (p) {
       p.isResumingFromIO = isResumingFromIO
-      p.state = 'READY'
+      p.state = ProcessState.READY
       this.runQ.push(p)
     }
   }
@@ -54,8 +54,8 @@ export class ProcessManager {
 
   public completeCurrentProcess(): void {
     if (this.currentProcess) {
-      this.currentProcess.subStep = 'DONE'
-      this.currentProcess.state = 'EXITED'
+      this.currentProcess.subStep = ProcessSubStep.DONE
+      this.currentProcess.state = ProcessState.EXITED
       this.currentProcess = null
     }
   }

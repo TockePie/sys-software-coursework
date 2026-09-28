@@ -1,16 +1,19 @@
-import type { IOOperation, ProcessState } from '@/types/index.js'
+import {
+  ProcessState,
+  ProcessSubStep,
+  type IOOperation,
+  type IProcess
+} from '@/types/index.js'
 
-type SubStep = 'PRE_WRITE' | 'SYSCALL' | 'POST_READ' | 'DONE'
-
-export class Process {
+export class Process implements IProcess {
   public currentOpIndex = 0
-  public state: ProcessState = 'READY'
+  public state: ProcessState = ProcessState.READY
   public isResumingFromIO = false
 
   public remainingActionTime = 0
   public remainingQuantum = 0
   public syscallCostPaid = false
-  public subStep: SubStep = 'SYSCALL'
+  public subStep: ProcessSubStep = ProcessSubStep.SYSCALL
 
   constructor(
     public readonly id: string,
@@ -26,11 +29,12 @@ export class Process {
   public initCurrentOpSubStep() {
     const op = this.currentOp
     if (!op) {
-      this.subStep = 'DONE'
-      this.state = 'EXITED'
+      this.subStep = ProcessSubStep.DONE
+      this.state = ProcessState.EXITED
       return
     }
-    this.subStep = op.type === 'w' ? 'PRE_WRITE' : 'SYSCALL'
+    this.subStep =
+      op.type === 'w' ? ProcessSubStep.PRE_WRITE : ProcessSubStep.SYSCALL
   }
 
   public advanceToNextOp() {
@@ -40,6 +44,6 @@ export class Process {
   }
 
   public isCompleted() {
-    return this.subStep === 'DONE'
+    return this.subStep === ProcessSubStep.DONE
   }
 }

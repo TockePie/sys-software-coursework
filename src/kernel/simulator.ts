@@ -2,14 +2,13 @@ import { CpuCore } from '@/hardware/cpu-core.js'
 import { DiskController } from '@/hardware/disk-controller.js'
 import type { BaseDiskScheduler } from '@/hardware/disk/scheduler.js'
 import { SystemClock } from '@/hardware/system-clock.js'
-import { SystemConfig } from '@/types/index.js'
+import { SystemConfig, type IProcess } from '@/types/index.js'
 import { formatUs } from '@/utils/format-us.js'
 import { Reporter } from '@/utils/reporter.js'
 
 import { TwoSegmentLRUCache } from './cache/two-segment-lru-cache.js'
 import { IOManager } from './io-manager.js'
 import { ProcessManager } from './process-manager.js'
-import type { Process } from './process.js'
 
 export class Simulator {
   private clock: SystemClock
@@ -43,7 +42,7 @@ export class Simulator {
     )
   }
 
-  public addProcess(p: Process): void {
+  public addProcess(p: IProcess): void {
     this.processManager.addProcess(p)
   }
 

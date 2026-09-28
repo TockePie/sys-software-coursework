@@ -1,4 +1,7 @@
 /**
  * Напрямок руху магнітної голівки диска
  */
-export type HeadDirection = 'OUT' | 'IN'
+export enum HeadDirection {
+  OUT = 'OUT',
+  IN = 'IN'
+}

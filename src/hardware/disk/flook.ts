@@ -1,18 +1,13 @@
-import type {
-  DiskIORequest,
-  DiskMoveDecision,
-  HeadDirection
+import {
+  HeadDirection,
+  type DiskIORequest,
+  type DiskMoveDecision
 } from '@/types/index.js'
+import { formatList } from '@/utils/format-list.js'
 
 import { BaseDiskScheduler } from './scheduler.js'
-import { formatBuffers } from './utils/format-buffers.js'
 
 const SCHEDULER_NAME = 'FLOOK'
-
-const DIRECTION = {
-  OUT: 'OUT',
-  IN: 'IN'
-} as const satisfies Record<string, HeadDirection>
 
 const createDirectionDescription = (dir: HeadDirection): string =>
   `(next buffer for ${dir} direction)`
@@ -20,14 +15,18 @@ const createDirectionDescription = (dir: HeadDirection): string =>
 const pickBoundaryRequest = (
   list: DiskIORequest[],
   direction: HeadDirection
-): DiskIORequest =>
-  (direction === DIRECTION.OUT ? list[0] : list[list.length - 1])!
+): DiskIORequest => {
+  const req = direction === HeadDirection.OUT ? list[0] : list[list.length - 1]
+  if (!req) {
+    throw new Error('Cannot pick boundary request from an empty list')
+  }
+  return req
+}
 
 export class FlookScheduler extends BaseDiskScheduler {
   public readonly name = SCHEDULER_NAME
   public queue1: DiskIORequest[] = []
   public queue2: DiskIORequest[] = []
-  public direction: HeadDirection = DIRECTION.OUT
 
   public schedule(req: DiskIORequest): void {
     const isPrimaryIdle = !this.activeBuffer && this.queue1.length === 0
@@ -45,14 +44,16 @@ export class FlookScheduler extends BaseDiskScheduler {
     }
 
     let eligible = this.queue1.filter((r) =>
-      this.direction === DIRECTION.OUT
+      this.direction === HeadDirection.OUT
         ? r.track >= currentTrack
         : r.track <= currentTrack
     )
 
     if (eligible.length === 0) {
       this.direction =
-        this.direction === DIRECTION.OUT ? DIRECTION.IN : DIRECTION.OUT
+        this.direction === HeadDirection.OUT
+          ? HeadDirection.IN
+          : HeadDirection.OUT
       eligible = this.queue1
     }
 
@@ -90,7 +91,17 @@ export class FlookScheduler extends BaseDiskScheduler {
         `    Active buffer (${this.activeBuffer.track}:${this.activeBuffer.sector})`
       )
     }
-    console.log(`    Schedule queue 1 [${formatBuffers(this.queue1)}]`)
-    console.log(`    Schedule queue 2 [${formatBuffers(this.queue2)}]`)
+
+    const queue1String = formatList(
+      this.queue1,
+      (req) => `(${req.track}:${req.sector})`
+    )
+    console.log(`    Schedule queue 1 [${queue1String}]`)
+
+    const queue2String = formatList(
+      this.queue2,
+      (req) => `(${req.track}:${req.sector})`
+    )
+    console.log(`    Schedule queue 2 [${queue2String}]`)
   }
 }

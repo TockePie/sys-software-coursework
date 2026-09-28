@@ -1,9 +1,16 @@
 import { DiskController } from '@/hardware/disk-controller.js'
-import type { DiskIORequest, SystemConfig } from '@/types/index.js'
+import {
+  ProcessState,
+  ProcessSubStep,
+  type DiskIORequest,
+  type IOOperation,
+  type IProcess,
+  type SystemConfig
+} from '@/types/index.js'
 
+import type { CacheBuffer } from './cache/cache-buffer.js'
 import { TwoSegmentLRUCache } from './cache/two-segment-lru-cache.js'
 import { ProcessManager } from './process-manager.js'
-import type { Process } from './process.js'
 
 export class IOManager {
   constructor(
@@ -13,89 +20,122 @@ export class IOManager {
     private config: SystemConfig
   ) {}
 
-  public handleSyscallLookup(
-    proc: Process,
-    op: { type: 'r' | 'w'; sector: number }
-  ): void {
+  public handleSyscallLookup(proc: IProcess, op: IOOperation): void {
     const isReturningFromDisk = proc.isResumingFromIO
     const found = this.cache.find(op.sector, !isReturningFromDisk)
     proc.isResumingFromIO = false
 
     if (found) {
+      this.handleCacheHit(proc, op, found)
+    } else {
+      this.handleCacheMiss(proc, op)
+    }
+  }
+
+  private handleCacheHit(
+    proc: IProcess,
+    op: IOOperation,
+    buffer: CacheBuffer
+  ): void {
+    console.log(
+      `CACHE: Buffer (${buffer.track}:${buffer.sector}) found in cache`
+    )
+    this.cache.printState()
+
+    if (op.type === 'w') {
+      buffer.isDirty = true
       console.log(
-        `CACHE: Buffer (${found.track}:${found.sector}) found in cache`
+        `SCHEDULER: Process \`${proc.id}\` modified buffer (${buffer.track}:${buffer.sector})\n`
       )
-      this.cache.printState()
-      console.log()
-
-      if (op.type === 'w') {
-        found.isDirty = true
-        console.log(
-          `SCHEDULER: Process \`${proc.id}\` modified buffer (${found.track}:${found.sector})\n`
-        )
-      }
-
-      proc.state = 'READY'
-      if (op.type === 'r') {
-        proc.subStep = 'POST_READ'
-      } else {
-        proc.advanceToNextOp()
-      }
-      return
     }
 
+    proc.state = ProcessState.READY
+    if (op.type === 'r') {
+      proc.subStep = ProcessSubStep.POST_READ
+    } else {
+      proc.advanceToNextOp()
+    }
+  }
+
+  private handleCacheMiss(proc: IProcess, op: IOOperation): void {
     console.log(`CACHE: Buffer for sector ${op.sector} not found in cache`)
 
     if (this.diskController.activeRequest?.sector === op.sector) {
-      console.log(`SCHEDULER: But this buffer is scheduled for I/O (READ)`)
-      this.diskController.activeRequest.waitingProcesses.push(proc.id)
-      this.processManager.blockProcess(proc.id)
-      console.log(`SCHEDULER: Block process \`${proc.id}\`\n`)
+      this.blockAndWait(
+        proc,
+        op.sector,
+        `But this buffer is scheduled for I/O (READ)`
+      )
       return
     }
 
     if (this.cache.totalSize >= this.config.buffers_num) {
-      const evicted = this.cache.evict()
-      if (evicted) {
-        console.log(
-          `CACHE: Buffer (${evicted.track}:${evicted.sector}) removed from cache`
-        )
-        this.cache.printState()
-
-        if (evicted.isDirty) {
-          console.log(`SCHEDULER: This buffer was modified, will write it`)
-          this.diskController.pendingWriteBackTarget = {
-            sector: op.sector,
-            processId: proc.id
-          }
-          this.diskController.schedule({
-            track: evicted.track,
-            sector: evicted.sector,
-            type: 'WRITE',
-            triggerProcess: proc.id,
-            waitingProcesses: [proc.id]
-          })
-          this.processManager.blockProcess(proc.id)
-          console.log(`SCHEDULER: Block process \`${proc.id}\``)
-          return
-        } else {
-          console.log(`SCHEDULER: This buffer was not modified, will reuse it`)
-        }
-      }
+      this.handleCacheEviction(proc, op)
     } else {
       console.log(`CACHE: Get free buffer`)
+      this.scheduleDiskRead(proc, op.sector)
     }
+  }
 
-    const track = Math.floor(op.sector / this.config.sectors_per_track)
+  private handleCacheEviction(proc: IProcess, op: IOOperation): void {
+    const evicted = this.cache.evict()
+    if (!evicted) return
+
+    console.log(
+      `CACHE: Buffer (${evicted.track}:${evicted.sector}) removed from cache`
+    )
+    this.cache.printState()
+
+    if (evicted.isDirty) {
+      console.log(`SCHEDULER: This buffer was modified, will write it`)
+      this.diskController.pendingWriteBackTarget = {
+        sector: op.sector,
+        processId: proc.id
+      }
+      this.scheduleDiskWrite(proc, evicted.track, evicted.sector)
+    } else {
+      console.log(`SCHEDULER: This buffer was not modified, will reuse it`)
+      this.scheduleDiskRead(proc, op.sector)
+    }
+  }
+
+  private scheduleDiskRead(proc: IProcess, sector: number): void {
+    const track = Math.floor(sector / this.config.sectors_per_track)
     this.diskController.schedule({
       track,
-      sector: op.sector,
+      sector,
       type: 'READ',
       triggerProcess: proc.id,
       waitingProcesses: [proc.id]
     })
+    this.blockAndWait(proc, sector, `Block process \`${proc.id}\``)
+  }
+
+  private scheduleDiskWrite(
+    proc: IProcess,
+    track: number,
+    sector: number
+  ): void {
+    this.diskController.schedule({
+      track,
+      sector,
+      type: 'WRITE',
+      triggerProcess: proc.id,
+      waitingProcesses: [proc.id]
+    })
+    this.blockAndWait(proc, sector, `Block process \`${proc.id}\``)
+  }
+
+  private blockAndWait(
+    proc: IProcess,
+    sector: number,
+    logMessage: string
+  ): void {
+    if (this.diskController.activeRequest?.sector === sector) {
+      this.diskController.activeRequest.waitingProcesses.push(proc.id)
+    }
     this.processManager.blockProcess(proc.id)
-    console.log(`SCHEDULER: Block process \`${proc.id}\``)
+    console.log(`SCHEDULER: ${logMessage}\n`)
   }
 
   public onDiskInterrupt(req: DiskIORequest): void {

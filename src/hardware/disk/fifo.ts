@@ -1,7 +1,7 @@
 import type { DiskIORequest, DiskMoveDecision } from '@/types/index.js'
+import { formatList } from '@/utils/format-list.js'
 
 import { BaseDiskScheduler } from './scheduler.js'
-import { formatBuffers } from './utils/format-buffers.js'
 
 const SCHEDULER_NAME = 'FIFO'
 const QUEUE_DECISION_DESCRIPTION = '(next buffer in queue)'
@@ -51,6 +51,11 @@ export class FifoScheduler extends BaseDiskScheduler {
         `    Active buffer (${this.activeBuffer.track}:${this.activeBuffer.sector})`
       )
     }
-    console.log(`    Schedule queue [${formatBuffers(this.queue)}]`)
+
+    const queueString = formatList(
+      this.queue,
+      (req) => `(${req.track}:${req.sector})`
+    )
+    console.log(`    Schedule queue [${queueString}}]`)
   }
 }

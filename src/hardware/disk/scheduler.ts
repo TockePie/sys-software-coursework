@@ -1,14 +1,14 @@
-import type {
-  DiskIORequest,
-  DiskMoveDecision,
-  DiskScheduler,
+import {
   HeadDirection,
-  MoveEvaluation,
-  SystemConfig
+  type DiskIORequest,
+  type DiskMoveDecision,
+  type DiskScheduler,
+  type MoveEvaluation,
+  type SystemConfig
 } from '@/types/index.js'
 import { formatUs } from '@/utils/format-us.js'
 
-const DEFAULT_DIRECTION: HeadDirection = 'OUT'
+const DEFAULT_DIRECTION = HeadDirection.OUT
 const FIRST_TRACK = 0
 
 const NO_MOVE_EVALUATION: Readonly<MoveEvaluation> = Object.freeze({
