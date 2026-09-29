@@ -3,18 +3,18 @@ import {
   ProcessState,
   ProcessSubStep,
   type DiskIORequest,
+  type ICache,
   type IOOperation,
   type IProcess,
   type SystemConfig
 } from '@/types/index.js'
 
 import type { CacheBuffer } from './cache/cache-buffer.js'
-import { TwoSegmentLRUCache } from './cache/two-segment-lru-cache.js'
 import { ProcessManager } from './process-manager.js'
 
 export class IOManager {
   constructor(
-    private cache: TwoSegmentLRUCache,
+    private cache: ICache,
     private diskController: DiskController,
     private processManager: ProcessManager,
     private config: SystemConfig

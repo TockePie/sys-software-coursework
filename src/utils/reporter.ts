@@ -1,5 +1,4 @@
-import type { TwoSegmentLRUCache } from '@/kernel/cache/two-segment-lru-cache.js'
-import type { IProcess, SystemConfig } from '@/types/index.js'
+import type { ICache, IProcess, SystemConfig } from '@/types/index.js'
 
 import { formatList } from './format-list.js'
 import { formatNumber } from './format-number.js'
@@ -46,7 +45,7 @@ export class Reporter {
     `)
   }
 
-  static printShutdown(currentTime: number, cache: TwoSegmentLRUCache): void {
+  static printShutdown(currentTime: number, cache: ICache): void {
     console.log(`SCHEDULER: RunQ is empty`)
     console.log(`SCHEDULER: All processes completed`)
     console.log(`SCHEDULER: Flushing buffer cache`)

@@ -5,6 +5,7 @@ import {
   type SystemConfig
 } from '@/types/index.js'
 import { formatList } from '@/utils/format-list.js'
+import { pickBoundaryRequest } from '@/utils/pick-boundary-request.js'
 
 import { BaseDiskScheduler } from './scheduler.js'
 
@@ -17,17 +18,6 @@ const DESCRIPTIONS = {
   QUEUE_HEAD: '(first buffer in queue)',
   QUEUE_TAIL: '(last buffer in queue)'
 } as const
-
-const pickBoundaryRequest = (
-  list: DiskIORequest[],
-  direction: HeadDirection
-): DiskIORequest => {
-  const req = direction === HeadDirection.OUT ? list[0] : list[list.length - 1]
-  if (!req) {
-    throw new Error('Cannot pick boundary request from an empty list')
-  }
-  return req
-}
 
 export class LookScheduler extends BaseDiskScheduler {
   public readonly name = SCHEDULER_NAME

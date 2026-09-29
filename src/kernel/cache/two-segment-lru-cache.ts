@@ -1,13 +1,12 @@
+import type { ICache } from '@/types/cache.js'
+
 import type { CacheBuffer } from './cache-buffer.js'
 
-export class TwoSegmentLRUCache {
+export class TwoSegmentLRUCache implements ICache {
   private seg1 = new Map<number, CacheBuffer>()
   private seg2 = new Map<number, CacheBuffer>()
 
-  constructor(
-    private readonly maxTotal: number,
-    private readonly maxSeg2: number
-  ) {}
+  constructor(private readonly maxSeg2: number) {}
 
   public get totalSize() {
     return this.seg1.size + this.seg2.size

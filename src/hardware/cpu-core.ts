@@ -23,7 +23,7 @@ export class CpuCore {
     const op = proc.currentOp
 
     switch (proc.subStep) {
-      case 'PRE_WRITE': {
+      case ProcessSubStep.PRE_WRITE: {
         console.log(`SCHEDULER: User mode for process \`${proc.id}\``)
         if (proc.remainingActionTime === 0) {
           proc.remainingActionTime = this.config.before_writing_time
@@ -34,7 +34,7 @@ export class CpuCore {
         break
       }
 
-      case 'SYSCALL': {
+      case ProcessSubStep.SYSCALL: {
         if (!op) return
 
         if (!proc.syscallCostPaid) {
@@ -62,7 +62,7 @@ export class CpuCore {
         break
       }
 
-      case 'POST_READ': {
+      case ProcessSubStep.POST_READ: {
         console.log(`SCHEDULER: User mode for process \`${proc.id}\``)
         if (proc.remainingActionTime === 0) {
           proc.remainingActionTime = this.config.after_reading_time

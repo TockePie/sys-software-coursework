@@ -2,7 +2,7 @@ import { CpuCore } from '@/hardware/cpu-core.js'
 import { DiskController } from '@/hardware/disk-controller.js'
 import type { BaseDiskScheduler } from '@/hardware/disk/scheduler.js'
 import { SystemClock } from '@/hardware/system-clock.js'
-import { SystemConfig, type IProcess } from '@/types/index.js'
+import { SystemConfig, type ICache, type IProcess } from '@/types/index.js'
 import { formatUs } from '@/utils/format-us.js'
 import { Reporter } from '@/utils/reporter.js'
 
@@ -12,7 +12,7 @@ import { ProcessManager } from './process-manager.js'
 
 export class Simulator {
   private clock: SystemClock
-  private cache: TwoSegmentLRUCache
+  private cache: ICache
   private processManager: ProcessManager
   private diskController: DiskController
   private ioManager: IOManager
@@ -23,7 +23,7 @@ export class Simulator {
     diskScheduler: BaseDiskScheduler
   ) {
     this.clock = new SystemClock()
-    this.cache = new TwoSegmentLRUCache(config.buffers_num, config.list2_n)
+    this.cache = new TwoSegmentLRUCache(config.list2_n)
     this.processManager = new ProcessManager(config.quantum_time)
 
     this.diskController = new DiskController(diskScheduler, config, this.clock)

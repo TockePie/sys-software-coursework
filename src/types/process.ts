@@ -11,6 +11,7 @@ export interface IProcess {
   currentOpIndex: number
   state: ProcessState
   isResumingFromIO: boolean
+
   remainingActionTime: number
   remainingQuantum: number
   syscallCostPaid: boolean
